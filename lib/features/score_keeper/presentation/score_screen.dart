@@ -8,7 +8,11 @@ import '../../../core/widgets/sc_buttons.dart';
 import '../../timer/presentation/mini_timer_bar.dart';
 import '../application/game_notifier.dart';
 import '../domain/game_models.dart';
+import '../domain/tiles.dart';
 import 'add_score_sheet.dart';
+import 'end_game_sheet.dart';
+import 'tile_marker.dart';
+import 'tile_tracker_sheet.dart';
 
 class ScoreScreen extends ConsumerWidget {
   const ScoreScreen({super.key});
@@ -56,10 +60,12 @@ class _ScoreBody extends ConsumerWidget {
     WidgetRef ref,
     GamePlayer p,
   ) async {
+    final tracker = TileTracker.fromGame(game);
     final result = await showAddScoreSheet(
       context: context,
       player: p,
       round: game.round,
+      blanksAvailable: tracker.unseenBlanks,
     );
     if (result == null) {
       return;
@@ -71,6 +77,7 @@ class _ScoreBody extends ConsumerWidget {
           playerSeat: p.seatIndex,
           points: result.points,
           word: result.word,
+          tileMarks: result.tileMarks,
         );
   }
 
@@ -82,12 +89,18 @@ class _ScoreBody extends ConsumerWidget {
     final player = game.players.firstWhere(
       (p) => p.seatIndex == turn.playerSeat,
     );
+    // This turn's own blanks are free to re-mark while editing it.
+    final blanksAvailable =
+        TileTracker.fromGame(game).unseenBlanks +
+        TileMarks.blankCount(turn.tileMarks);
     final result = await showAddScoreSheet(
       context: context,
       player: player,
       round: turn.round,
       initialPoints: turn.points,
       initialWord: turn.word,
+      initialTileMarks: turn.tileMarks,
+      blanksAvailable: blanksAvailable,
       submitLabel: 'Save',
       titleOverride: 'Edit ${turn.playerName}',
     );
@@ -97,12 +110,26 @@ class _ScoreBody extends ConsumerWidget {
     await ref.read(hapticsServiceProvider).selection();
     await ref
         .read(gameProvider.notifier)
-        .editTurn(turnId: turn.dbId!, points: result.points, word: result.word);
+        .editTurn(
+          turnId: turn.dbId!,
+          points: result.points,
+          word: result.word,
+          tileMarks: result.tileMarks,
+        );
   }
 
   Future<void> _end(BuildContext context, WidgetRef ref) async {
-    await ref.read(hapticsServiceProvider).medium();
-    final finished = await ref.read(gameProvider.notifier).endGame();
+    await ref.read(hapticsServiceProvider).selection();
+    if (!context.mounted) {
+      return;
+    }
+    final settlement = await showEndGameSheet(context, players: game.players);
+    if (settlement == null) {
+      return;
+    }
+    final finished = await ref
+        .read(gameProvider.notifier)
+        .endGame(settlement: settlement);
     if (finished != null && context.mounted) {
       context.go('/game/winner', extra: finished);
     }
@@ -115,6 +142,7 @@ class _ScoreBody extends ConsumerWidget {
     final columns = game.players.length <= 2
         ? 2
         : (game.players.length <= 4 ? 2 : 3);
+    final tracker = TileTracker.fromGame(game);
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -179,6 +207,14 @@ class _ScoreBody extends ConsumerWidget {
                       );
                     },
                   ),
+                  const SizedBox(height: 12),
+                  _TilesCard(
+                    tracker: tracker,
+                    onTap: () {
+                      ref.read(hapticsServiceProvider).selection();
+                      showTileTrackerSheet(context, tracker);
+                    },
+                  ),
                   const SizedBox(height: 22),
                   Text(
                     'ROUND HISTORY',
@@ -230,14 +266,7 @@ class _ScoreBody extends ConsumerWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    turn.word == null || turn.word!.isEmpty
-                                        ? turn.playerName
-                                        : '${turn.playerName} · ${turn.word}',
-                                    style: textTheme.bodyMedium,
-                                  ),
-                                ),
+                                Expanded(child: _TurnLabel(turn: turn)),
                                 Text(
                                   turn.points >= 0
                                       ? '+${turn.points}'
@@ -268,6 +297,99 @@ class _ScoreBody extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Ada · QUEEN" with blank letters highlighted; rack adjustments read as
+/// "Ada · tiles left QZ".
+class _TurnLabel extends StatelessWidget {
+  const _TurnLabel({required this.turn});
+
+  final GameTurn turn;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final word = turn.word;
+    final List<InlineSpan> detail;
+    if (!turn.isPlay) {
+      detail = [
+        TextSpan(
+          text: word == null ? ' · went out' : ' · tiles left $word',
+          style: TextStyle(color: colors.muted),
+        ),
+      ];
+    } else if (word == null || word.isEmpty) {
+      detail = const [];
+    } else {
+      detail = [
+        const TextSpan(text: ' · '),
+        ...markedWordSpans(context, word: word, tileMarks: turn.tileMarks),
+      ];
+    }
+    return Text.rich(
+      TextSpan(text: turn.playerName, children: detail),
+      style: style,
+    );
+  }
+}
+
+/// Both blanks at a glance (what each stands for) plus tiles left in the bag.
+class _TilesCard extends StatelessWidget {
+  const _TilesCard({required this.tracker, required this.onTap});
+
+  final TileTracker tracker;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    final blanks = [
+      for (final blank in tracker.blanksPlayed) blank.letter,
+      for (var i = 0; i < tracker.unseenBlanks; i++) null,
+    ];
+    return Material(
+      color: colors.card,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: colors.line),
+          ),
+          child: Row(
+            children: [
+              Text(
+                'BLANKS',
+                style: textTheme.labelMedium?.copyWith(color: colors.faint),
+              ),
+              const SizedBox(width: 10),
+              for (final letter in blanks) ...[
+                BlankTile(letter: letter, size: 28),
+                const SizedBox(width: 6),
+              ],
+              // Expanded + ellipsis: narrow phones and large text sizes must
+              // never overflow this row.
+              Expanded(
+                child: Text(
+                  tracker.hasData ? '${tracker.inBag} in bag' : 'Track tiles',
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(color: colors.muted),
+                ),
+              ),
+              Icon(Icons.chevron_right, color: colors.faint, size: 20),
+            ],
+          ),
         ),
       ),
     );

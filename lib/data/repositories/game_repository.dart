@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../features/home/presentation/recent_games_list.dart';
 import '../../features/score_keeper/domain/game_models.dart';
+import '../../features/score_keeper/domain/tiles.dart';
 import '../local/app_database.dart';
 
 class GameRepository {
@@ -58,6 +59,7 @@ class GameRepository {
     required int playerSeat,
     required int points,
     String? word,
+    String? tileMarks,
   }) async {
     final game = await loadById(gameId);
     if (game == null || game.finished) {
@@ -80,6 +82,7 @@ class GameRepository {
               round: round,
               points: clamped,
               word: Value(word),
+              tileMarks: Value(word == null ? null : tileMarks),
             ),
           );
       await (_db.update(
@@ -124,6 +127,7 @@ class GameRepository {
     required int turnId,
     required int points,
     String? word,
+    String? tileMarks,
   }) async {
     final game = await loadById(gameId);
     if (game == null || game.finished) {
@@ -140,11 +144,13 @@ class GameRepository {
     final nextPoints = points.clamp(-999, 999);
     final delta = nextPoints - turn.points;
     final cleaned = word?.trim().toUpperCase();
+    final nextWord = (cleaned == null || cleaned.isEmpty) ? null : cleaned;
     await _db.transaction(() async {
       await (_db.update(_db.turns)..where((t) => t.id.equals(turnId))).write(
         TurnsCompanion(
           points: Value(nextPoints),
-          word: Value((cleaned == null || cleaned.isEmpty) ? null : cleaned),
+          word: Value(nextWord),
+          tileMarks: Value(nextWord == null ? null : tileMarks),
         ),
       );
       await (_db.update(
@@ -158,20 +164,67 @@ class GameRepository {
     return (await loadById(gameId))!;
   }
 
-  Future<ActiveGame> endGame(String gameId) async {
+  /// Ends the game, first applying the end-of-game rack adjustment when a
+  /// [settlement] is given. Everything happens in one transaction, so a crash
+  /// can't leave half the adjustments applied.
+  Future<ActiveGame> endGame(
+    String gameId, {
+    EndGameSettlement? settlement,
+  }) async {
     final game = await loadById(gameId);
     if (game == null) {
       throw StateError('Missing game');
     }
     final ended = DateTime.now();
     final durationMs = ended.difference(game.startedAt).inMilliseconds;
-    await (_db.update(_db.games)..where((g) => g.id.equals(gameId))).write(
-      GamesCompanion(
-        finished: const Value(true),
-        endedAt: Value(ended),
-        durationMs: Value(durationMs),
-      ),
-    );
+    final adjustments = game.finished
+        ? const <int, int>{}
+        : (settlement?.adjustments ?? const <int, int>{});
+    await _db.transaction(() async {
+      for (final MapEntry(key: seat, value: delta) in adjustments.entries) {
+        final player = game.players
+            .where((p) => p.seatIndex == seat)
+            .firstOrNull;
+        final playerId = player?.dbId;
+        if (player == null || playerId == null) {
+          continue;
+        }
+        final points = delta.clamp(-999, 999);
+        final rack = settlement?.racks[seat];
+        await _db
+            .into(_db.turns)
+            .insert(
+              TurnsCompanion.insert(
+                gameId: gameId,
+                playerId: playerId,
+                round: game.round,
+                points: points,
+                word: Value(
+                  seat == settlement?.wentOutSeat ||
+                          rack == null ||
+                          rack.isEmpty
+                      ? null
+                      : rack,
+                ),
+                kind: Value(TurnKind.leftover.name),
+              ),
+            );
+        await (_db.update(
+          _db.players,
+        )..where((p) => p.id.equals(playerId))).write(
+          PlayersCompanion(
+            finalScore: Value((player.score + points).clamp(-999999, 999999)),
+          ),
+        );
+      }
+      await (_db.update(_db.games)..where((g) => g.id.equals(gameId))).write(
+        GamesCompanion(
+          finished: const Value(true),
+          endedAt: Value(ended),
+          durationMs: Value(durationMs),
+        ),
+      );
+    });
     return (await loadById(gameId))!;
   }
 
@@ -227,10 +280,14 @@ class GameRepository {
               ..where((p) => p.gameId.equals(row.id))
               ..orderBy([(p) => OrderingTerm.asc(p.seatIndex)]))
             .get();
+    // Order by the autoincrement id, not createdAt: createdAt only has
+    // one-second resolution, so quick turns (or the end-of-game adjustments,
+    // written together) could otherwise come back shuffled and Undo would
+    // remove the wrong turn.
     final turns =
         await (_db.select(_db.turns)
               ..where((t) => t.gameId.equals(row.id))
-              ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+              ..orderBy([(t) => OrderingTerm.asc(t.id)]))
             .get();
     final byId = {for (final p in players) p.id: p};
     return ActiveGame(
@@ -256,6 +313,8 @@ class GameRepository {
             round: t.round,
             points: t.points,
             word: t.word,
+            tileMarks: t.tileMarks,
+            kind: TurnKind.parse(t.kind),
           ),
       ],
     );

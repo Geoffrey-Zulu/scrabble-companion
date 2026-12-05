@@ -1,3 +1,4 @@
+import '../../core/content/tile_set.dart';
 import '../../core/settings/app_settings.dart';
 import 'word_list_parser.dart';
 
@@ -62,39 +63,5 @@ class Lexicon {
   }
 
   /// Standard English Scrabble tile values (no premium squares).
-  static int points(String word) {
-    const values = <String, int>{
-      'A': 1,
-      'B': 3,
-      'C': 3,
-      'D': 2,
-      'E': 1,
-      'F': 4,
-      'G': 2,
-      'H': 4,
-      'I': 1,
-      'J': 8,
-      'K': 5,
-      'L': 1,
-      'M': 3,
-      'N': 1,
-      'O': 1,
-      'P': 3,
-      'Q': 10,
-      'R': 1,
-      'S': 1,
-      'T': 1,
-      'U': 1,
-      'V': 4,
-      'W': 4,
-      'X': 8,
-      'Y': 4,
-      'Z': 10,
-    };
-    var total = 0;
-    for (final code in word.toUpperCase().codeUnits) {
-      total += values[String.fromCharCode(code)] ?? 0;
-    }
-    return total;
-  }
+  static int points(String word) => TileSet.valueOf(word);
 }

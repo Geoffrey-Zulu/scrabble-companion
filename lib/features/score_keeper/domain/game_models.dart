@@ -22,6 +22,14 @@ class GamePlayer {
   }
 }
 
+/// A normal play, or the end-of-game adjustment for tiles left on racks.
+enum TurnKind {
+  play,
+  leftover;
+
+  static TurnKind parse(String? raw) => raw == leftover.name ? leftover : play;
+}
+
 class GameTurn {
   const GameTurn({
     required this.playerSeat,
@@ -30,6 +38,8 @@ class GameTurn {
     required this.points,
     this.dbId,
     this.word,
+    this.tileMarks,
+    this.kind = TurnKind.play,
   });
 
   final int? dbId;
@@ -37,7 +47,16 @@ class GameTurn {
   final String playerName;
   final int round;
   final int points;
+
+  /// Main word for a play; the leftover rack letters for a [TurnKind.leftover].
   final String? word;
+
+  /// Encoded per-letter marks for [word] (see `TileMarks`); null = every
+  /// letter is a newly placed tile.
+  final String? tileMarks;
+  final TurnKind kind;
+
+  bool get isPlay => kind == TurnKind.play;
 }
 
 class ActiveGame {
@@ -57,11 +76,14 @@ class ActiveGame {
   final List<GameTurn> history;
   final bool finished;
 
+  /// Turns that were actual plays (excludes end-of-game rack adjustments).
+  Iterable<GameTurn> get plays => history.where((t) => t.isPlay);
+
   int get round {
     if (players.isEmpty) {
       return 1;
     }
-    return (history.length ~/ players.length) + 1;
+    return (plays.length ~/ players.length) + 1;
   }
 
   int get leaderSeat {
@@ -108,7 +130,8 @@ class GameStats {
   });
 
   factory GameStats.fromGame(ActiveGame game) {
-    final turns = game.history;
+    // Rack adjustments at the end aren't "turns" for highest / average stats.
+    final turns = game.plays.toList();
     final highest = turns.isEmpty
         ? 0
         : turns.map((t) => t.points).reduce((a, b) => a > b ? a : b);

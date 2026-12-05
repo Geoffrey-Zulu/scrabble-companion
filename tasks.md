@@ -59,10 +59,10 @@ Last updated: **2026-07-21**
 
 - [x] Add Drift + sqlite3_flutter_libs + path_provider
 - [x] Schema: settings, games, players, turns, favorites, recent_lookups, stats aggregates
-- [ ] Migrations strategy (versioned) - v1 schema only so far
+- [x] Migrations strategy (versioned): v1 → v2 with fixture-based upgrade tests
 - [x] Repository interfaces + Drift implementations (settings, lookups, favorites)
 - [x] Seed defaults on first launch
-- [ ] Repository unit tests with in-memory Drift
+- [x] Repository unit tests with in-memory Drift
 
 ---
 
@@ -239,9 +239,12 @@ Last updated: **2026-07-21**
 
 ## User feedback
 
-- [ ] Blank tile tracker: show which letter each played blank stands for, so
+- [x] Blank tile tracker: show which letter each played blank stands for, so
       everyone at the table knows its value (Sammy C., 2026-11-08 - promised
-      for "the next update")
+      for "the next update") - reply to Sammy when v0.3 is live
+- [x] Tiles remaining (bag count + unseen letters tracker sheet)
+- [x] End-game step: who went out + leftover racks, official adjustment
+- [-] Rate-the-app prompt after a game - declined
 
 ---
 

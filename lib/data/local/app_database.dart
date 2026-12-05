@@ -60,6 +60,12 @@ class Turns extends Table {
   IntColumn get points => integer()();
   TextColumn get word => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// v2: per-letter marks for [word] (blank / already on board).
+  TextColumn get tileMarks => text().nullable()();
+
+  /// v2: 'play' or 'leftover' (end-of-game rack adjustment).
+  TextColumn get kind => text().withDefault(const Constant('play'))();
 }
 
 @DriftDatabase(
@@ -68,8 +74,22 @@ class Turns extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
+  /// Bump on every schema change, add an `if (from < N)` step below, and add a
+  /// case to `test/database_migration_test.dart` (dump the old schema into
+  /// `test/fixtures/` first).
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(turns, turns.tileMarks);
+        await m.addColumn(turns, turns.kind);
+      }
+    },
+  );
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'scrabble_companion');

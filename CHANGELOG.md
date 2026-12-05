@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Blank tile tracker: mark which letters of a word were blanks (or already on
+  the board); the score screen shows both blanks and what each stands for.
+- Tiles card + tracker sheet: tiles left in the bag and every letter not yet
+  on the board, counted from the words entered.
+- Finish game sheet: who went out + leftover racks, applying the official
+  end-of-game adjustment (or skip it).
 - Small AdMob banner on Home and Dictionary (Android only; never on the timer
   or score screens). Debug builds always use Google's sample ad unit.
 - Google consent prompt for EEA/UK/Swiss users and a Settings → Ad privacy
@@ -38,9 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Privacy policy (in-app and hosted) now discloses AdMob advertising.
+- Database schema v2 (turn tile marks + turn kind) with a tested upgrade path
+  from v1, so existing games and settings survive the update.
 
 ### Fixed
 
+- Turns saved within the same second could reload out of order, making Undo
+  remove the wrong turn.
 - Timer screen bottom overflow on short viewports (scroll + adaptive ring).
 - Narrow-width overflows on Home search hint and Settings chip/text rows.
 - Settings gameplay options: title above chips (not side-by-side); chip gaps restored.
