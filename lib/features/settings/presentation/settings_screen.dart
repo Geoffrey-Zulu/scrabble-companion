@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/ads/ads_controller.dart';
 import '../../../core/design/design.dart';
 import '../../../core/services/haptics_service.dart';
 import '../../../core/settings/app_settings.dart';
@@ -46,6 +47,9 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final adPrivacyRequired = ref.watch(
+      adsControllerProvider.select((state) => state.privacyOptionsRequired),
+    );
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final notifier = ref.read(settingsProvider.notifier);
@@ -144,6 +148,19 @@ class SettingsScreen extends ConsumerWidget {
                     showPrivacyPolicySheet(context);
                   },
                 ),
+                // Required by Google's consent rules where the user's region
+                // needs a way to revisit ad consent (EEA, UK, Switzerland).
+                if (adPrivacyRequired)
+                  _AboutLine(
+                    title: 'Ad privacy choices',
+                    showChevron: true,
+                    onTap: () {
+                      ref.read(hapticsServiceProvider).selection();
+                      ref
+                          .read(adsControllerProvider.notifier)
+                          .showPrivacyOptions();
+                    },
+                  ),
                 _AboutLine(
                   title: 'Send Feedback',
                   showChevron: true,

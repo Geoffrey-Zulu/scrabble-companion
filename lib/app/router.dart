@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/ads/banner_ad_slot.dart';
 import '../core/design/design.dart';
 import '../core/services/haptics_service.dart';
 import '../core/widgets/sc_bottom_nav.dart';
@@ -128,9 +129,14 @@ class AppShell extends ConsumerWidget {
 
   final StatefulNavigationShell navigationShell;
 
+  /// Banner shows on Home and Dictionary only - never on the timer or while
+  /// scoring (the score screen sits outside the shell).
+  static const _bannerTabs = {0, 2};
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final onTimerTab = navigationShell.currentIndex == 1;
+    final showBanner = _bannerTabs.contains(navigationShell.currentIndex);
     return Scaffold(
       body: Stack(
         children: [
@@ -144,15 +150,23 @@ class AppShell extends ConsumerWidget {
           const ScToastHost(),
         ],
       ),
-      bottomNavigationBar: ScBottomNav(
-        currentIndex: navigationShell.currentIndex,
-        onTap: (index) {
-          ref.read(hapticsServiceProvider).selection();
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
+      // The banner lives in the bottom bar slot so the keyboard covers it
+      // rather than pushing it up under the user's thumbs while typing.
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showBanner) const BannerAdSlot(),
+          ScBottomNav(
+            currentIndex: navigationShell.currentIndex,
+            onTap: (index) {
+              ref.read(hapticsServiceProvider).selection();
+              navigationShell.goBranch(
+                index,
+                initialLocation: index == navigationShell.currentIndex,
+              );
+            },
+          ),
+        ],
       ),
     );
   }

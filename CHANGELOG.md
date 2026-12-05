@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Small AdMob banner on Home and Dictionary (Android only; never on the timer
+  or score screens). Debug builds always use Google's sample ad unit.
+- Google consent prompt for EEA/UK/Swiss users and a Settings → Ad privacy
+  choices row where required.
+- `app-ads.txt` on the Firebase Hosting site for AdMob app verification.
 - Flutter app scaffold (`scrabble_companion`, org `com.geoffreyzulu`) on
   Flutter 3.44 / Dart 3.12.
 - Feature-first `lib/` layout with Riverpod bootstrap and go_router shell
@@ -29,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Researched and decided toolchain: Flutter **3.44.6** / Dart **3.12.2** stable.
 - Architecture decisions: feature-first Clean Architecture, Riverpod 3,
   go_router, Drift, dual English dictionaries (NWL2023 + CSW21).
+
+### Changed
+
+- Privacy policy (in-app and hosted) now discloses AdMob advertising.
 
 ### Fixed
 

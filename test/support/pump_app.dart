@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:scrabble_companion/core/ads/ads_controller.dart';
 import 'package:scrabble_companion/core/design/design.dart';
 import 'package:scrabble_companion/core/services/haptics_service.dart';
 import 'package:scrabble_companion/core/services/sound_service.dart';
@@ -22,6 +23,7 @@ List<Override> testServiceOverrides({
   GameNotifier Function()? createGameNotifier,
 }) {
   return [
+    adsGatewayProvider.overrideWithValue(const NoAdsGateway()),
     soundServiceProvider.overrideWithValue(sound ?? SilentSoundService()),
     hapticsServiceProvider.overrideWithValue(
       HapticsService(isEnabled: () => hapticsEnabled),

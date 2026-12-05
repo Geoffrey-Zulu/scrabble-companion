@@ -225,6 +225,26 @@ Last updated: **2026-07-21**
 
 ---
 
+## Milestone 15 - Ads (v0.3)
+
+- [x] AdMob banner on Home + Dictionary (Android), sample unit in debug
+- [x] Consent prompt (UMP) + Settings → Ad privacy choices where required
+- [x] Privacy policy (in-app + hosted) discloses AdMob
+- [x] Hosting moved to Firebase project `scrabble-companion-gz` (old project deleted); `app-ads.txt` live
+- [ ] Play Console: update privacy policy URL + website to `https://scrabble-companion-gz.web.app`
+- [ ] Play Console: Ads = yes, Advertising ID, Data safety, target audience 13+
+- [ ] AdMob: re-run app-ads.txt verification; publish EU consent message
+
+---
+
+## User feedback
+
+- [ ] Blank tile tracker: show which letter each played blank stands for, so
+      everyone at the table knows its value (Sammy C., 2026-11-08 - promised
+      for "the next update")
+
+---
+
 ## Discovered / parked
 
 - [ ] Landscape timer layout (v1.1)

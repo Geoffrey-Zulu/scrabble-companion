@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/ads/ads_controller.dart';
 import '../core/design/design.dart';
 import '../core/providers.dart';
 import '../core/services/timer_wake_lock.dart';
@@ -81,6 +84,11 @@ class _ScrabbleAppState extends ConsumerState<ScrabbleApp> {
                       onFinished: () {
                         if (mounted) {
                           setState(() => _showSplash = false);
+                          // After the splash so a consent form (EEA/UK) never
+                          // covers the brand animation.
+                          unawaited(
+                            ref.read(adsControllerProvider.notifier).start(),
+                          );
                         }
                       },
                     ),
