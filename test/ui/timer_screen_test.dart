@@ -1,8 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:scrabble_companion/core/design/design.dart';
+import 'package:scrabble_companion/core/settings/settings_notifier.dart';
 import 'package:scrabble_companion/core/widgets/sc_timer_ring.dart';
 import 'package:scrabble_companion/features/timer/application/timer_notifier.dart';
 import 'package:scrabble_companion/features/timer/presentation/timer_screen.dart';
@@ -64,5 +67,81 @@ void main() {
 
     expect(container.read(timerProvider).isExpired, isTrue);
     expect(find.textContaining('Time'), findsWidgets);
+  });
+
+  testWidgets('countdown is not a live region; status announces only '
+      'meaningful changes', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpSizedApp(tester, home: const TimerScreen());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TimerScreen)),
+    );
+    final notifier = container.read(timerProvider.notifier);
+
+    SemanticsNode node(Pattern label) =>
+        tester.getSemantics(find.bySemanticsLabel(label));
+
+    expect(
+      node(RegExp('^Time left')),
+      isSemantics(label: 'Time left 1:00', isLiveRegion: false),
+    );
+    expect(
+      node('Timer ready'),
+      isSemantics(label: 'Timer ready', isLiveRegion: true),
+    );
+
+    await notifier.resumeOrStart();
+    await tester.pump();
+    expect(node('Timer running'), isSemantics(isLiveRegion: true));
+
+    // Ticks change the countdown label but not the live region's.
+    notifier.debugApplyRemaining(30 * 1000);
+    await tester.pump();
+    expect(node(RegExp('^Time left')), isSemantics(label: 'Time left 0:30'));
+    expect(find.bySemanticsLabel('Timer running'), findsOneWidget);
+    notifier.debugApplyRemaining(29 * 1000);
+    await tester.pump();
+    expect(node(RegExp('^Time left')), isSemantics(label: 'Time left 0:29'));
+    expect(find.bySemanticsLabel('Timer running'), findsOneWidget);
+
+    notifier.debugApplyRemaining(10 * 1000);
+    await tester.pump();
+    expect(node('Under 10 seconds left'), isSemantics(isLiveRegion: true));
+    notifier.debugApplyRemaining(9 * 1000);
+    await tester.pump();
+    expect(find.bySemanticsLabel('Under 10 seconds left'), findsOneWidget);
+
+    notifier.debugApplyRemaining(0);
+    await tester.pump();
+    expect(node('Time’s up'), isSemantics(isLiveRegion: true));
+    semantics.dispose();
+  });
+
+  testWidgets('warning colour ignores the settings warn value', (tester) async {
+    await pumpSizedApp(tester, home: const TimerScreen());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TimerScreen)),
+    );
+    // A value saved by an older version (no longer settable in the app).
+    container
+        .read(settingsProvider.notifier)
+        .hydrate(container.read(settingsProvider).copyWith(warnAtSeconds: 30));
+    final notifier = container.read(timerProvider.notifier);
+    await notifier.resumeOrStart();
+    notifier.debugApplyRemaining(20 * 1000);
+    await tester.pump();
+
+    final colors = tester.element(find.byType(TimerScreen)).appColors;
+    expect(
+      tester.widget<ScTimerRing>(find.byType(ScTimerRing)).color,
+      colors.accent,
+    );
+
+    notifier.debugApplyRemaining(10 * 1000);
+    await tester.pump();
+    expect(
+      tester.widget<ScTimerRing>(find.byType(ScTimerRing)).color,
+      colors.invalid,
+    );
   });
 }

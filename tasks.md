@@ -3,7 +3,7 @@
 Living engineering checklist. Update status as work lands.
 Statuses: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` cancelled
 
-Last updated: **2026-07-21**
+Last updated: **2026-12-06**
 
 ---
 
@@ -59,10 +59,10 @@ Last updated: **2026-07-21**
 
 - [x] Add Drift + sqlite3_flutter_libs + path_provider
 - [x] Schema: settings, games, players, turns, favorites, recent_lookups, stats aggregates
-- [ ] Migrations strategy (versioned) - v1 schema only so far
+- [x] Migrations strategy (versioned): v1 → v2 with fixture-based upgrade tests
 - [x] Repository interfaces + Drift implementations (settings, lookups, favorites)
 - [x] Seed defaults on first launch
-- [ ] Repository unit tests with in-memory Drift
+- [x] Repository unit tests with in-memory Drift
 
 ---
 
@@ -80,7 +80,7 @@ Last updated: **2026-07-21**
 - [x] Scrabble letter-point calculator (standard English values)
 - [x] Dictionary locale setting: North American (NWL) / British (CSW)
 - [x] Lazy load inactive lexicon to save memory
-- [ ] Performance: cold lookup < 16ms after warm; suggestions debounce
+- [x] Performance: cold lookup < 16ms after warm; suggestions debounce (definitions parsed on lookup, ~0.1–0.5 ms)
 - [x] Unit tests: parser, validity, points, suggestions
 - [ ] Widget tests: checker empty / suggest / valid / invalid states
 
@@ -94,7 +94,7 @@ Last updated: **2026-07-21**
 - [x] Circular progress ring with warn color transition
 - [x] Warning threshold setting (5 / 10 / 20 / 30s)
 - [x] Sound via `just_audio`: Off / A / B + Settings preview tap
-  - Policy: play once on enter-warn + once on expiry (no loop for full threshold)
+  - Policy: one chime on entering the 10 s warning (no loop); at expiry the chime is cut and a haptic pulse fires
 - [x] Haptics on start, pause, warn ticks, expiry (+ `VIBRATE` permission)
 - [x] Expiry: double/long haptic pulse (no screen flash)
 - [x] Splash uses real `assets/branding/logo.png`
@@ -117,6 +117,11 @@ Last updated: **2026-07-21**
 - [x] Default names `Player N` when blank
 - [x] Score overlay with leader highlight
 - [x] Add-score bottom sheet + numeric keypad (max 3 digits)
+- [x] Signed scores (+ add / − subtract)
+- [-] Pass / Bingo quick actions - removed (not needed)
+- [x] Inline word check on add-score sheet
+- [x] Persistent mini-timer on score + shell (pause / resume / reset)
+- [x] Keep screen awake while timer is running
 - [x] Optional word field (uppercase A–Z)
 - [x] Round derivation from turn index
 - [x] Undo last turn
@@ -168,10 +173,10 @@ Last updated: **2026-07-21**
 
 ## Milestone 10 - Accessibility
 
-- [ ] Screen reader labels for nav, timer controls, keypad
-- [ ] Large text / text scale verification on all screens
-- [ ] Contrast audit light + dark (WCAG AA)
-- [ ] Touch targets ≥ 44pt
+- [~] Screen reader labels for nav, timer controls, keypad (nav, timer, settings, score keeper done)
+- [~] Large text / text scale verification on all screens (score, tracker, sheets, timer bar tested at 1.0 / 1.15 / 1.495)
+- [~] Contrast audit light + dark (WCAG AA) - text tokens pass; white on accent buttons still 2.6–3.1:1 (brand decision)
+- [x] Touch targets ≥ 44pt
 - [ ] Respect `MediaQuery.disableAnimations` / platform reduce motion
 - [ ] TalkBack / VoiceOver pass checklist in docs
 
@@ -179,19 +184,19 @@ Last updated: **2026-07-21**
 
 ## Milestone 11 - Testing & quality
 
-- [ ] Unit tests ≥ critical domain (timer, scoring, dictionary)
-- [ ] Widget tests for primary screens
+- [x] Unit tests ≥ critical domain (timer, scoring, dictionary)
+- [x] Widget tests for primary screens
 - [ ] Golden tests for design system atoms
-- [ ] Integration test: start game → score → end → history
+- [x] Integration test: start game → score → end → history (real app, in-memory DB)
 - [ ] Coverage report in CI (informative threshold)
-- [ ] `flutter analyze` clean; format enforced
+- [x] `flutter analyze` clean; format enforced
 
 ---
 
 ## Milestone 12 - Performance
 
-- [ ] Profile cold start; keep dictionary load off UI jank path
-- [ ] Avoid unnecessary rebuilds (Riverpod selects)
+- [~] Profile cold start; keep dictionary load off UI jank path (parse off-isolate, lazy definitions, warm-up after splash)
+- [x] Avoid unnecessary rebuilds (Riverpod selects)
 - [ ] Memory check with both lexicons strategy
 - [ ] Asset size budget for store listing
 - [ ] Impeller / jank checklist on mid-tier Android
@@ -202,10 +207,10 @@ Last updated: **2026-07-21**
 
 - [ ] App icons + splash (native)
 - [ ] Store metadata drafts
-- [ ] Privacy policy page / URL
+- [x] Privacy policy page / URL
 - [ ] Crash-free path smoke on iOS + Android
 - [ ] Remove prototype from release artifact (keep in repo for reference)
-- [ ] Clean unused files / deps
+- [x] Clean unused files / deps
 - [ ] Tag `v1.0.0` + CHANGELOG
 
 ---
@@ -220,6 +225,29 @@ Last updated: **2026-07-21**
 
 ---
 
+## Milestone 15 - Ads (v0.3)
+
+- [x] AdMob banner on Home + Dictionary (Android), sample unit in debug
+- [x] Consent prompt (UMP) + Settings → Ad privacy choices where required
+- [x] Privacy policy (in-app + hosted) discloses AdMob
+- [x] Hosting moved to Firebase project `scrabble-companion-gz` (old project deleted); `app-ads.txt` live
+- [ ] Play Console: update privacy policy URL + website to `https://scrabble-companion-gz.web.app`
+- [ ] Play Console: Ads = yes, Advertising ID, Data safety, target audience 13+
+- [ ] AdMob: re-run app-ads.txt verification; publish EU consent message
+
+---
+
+## User feedback
+
+- [x] Blank tile tracker: show which letter each played blank stands for, so
+      everyone at the table knows its value (Sammy C., 2026-11-08 - promised
+      for "the next update") - reply to Sammy when v0.3 is live
+- [x] Tiles remaining (bag count + unseen letters tracker sheet)
+- [x] End-game step: who went out + leftover racks, official adjustment
+- [-] Rate-the-app prompt after a game - declined
+
+---
+
 ## Discovered / parked
 
 - [ ] Landscape timer layout (v1.1)
@@ -228,3 +256,5 @@ Last updated: **2026-07-21**
 - [ ] Export game as CSV / image
 - [ ] Anagram / rack helper (future_ideas)
 - [ ] iPad / tablet layouts
+- [ ] Accent button contrast: white on coral is 2.6:1 (dark) / 3.1:1 (light); needs a brand call
+- [ ] Timer sound on/off switch (sound mode is stored but not exposed in Settings)

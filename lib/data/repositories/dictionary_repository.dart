@@ -8,9 +8,15 @@ class LookupHistoryRepository {
   final AppDatabase _db;
   static const _recentLimit = 6;
 
+  /// `lookedUpAt` has one-second resolution, so break ties by insert order.
+  static final _newestFirst = <OrderClauseGenerator<$RecentLookupsTable>>[
+    (t) => OrderingTerm.desc(t.lookedUpAt),
+    (t) => OrderingTerm.desc(t.id),
+  ];
+
   Future<List<RecentLookup>> recent() {
     return (_db.select(_db.recentLookups)
-          ..orderBy([(t) => OrderingTerm.desc(t.lookedUpAt)])
+          ..orderBy(_newestFirst)
           ..limit(_recentLimit))
         .get();
   }
@@ -25,7 +31,7 @@ class LookupHistoryRepository {
           .insert(RecentLookupsCompanion.insert(word: word, valid: valid));
       final all = await (_db.select(
         _db.recentLookups,
-      )..orderBy([(t) => OrderingTerm.desc(t.lookedUpAt)])).get();
+      )..orderBy(_newestFirst)).get();
       if (all.length > _recentLimit) {
         final drop = all.skip(_recentLimit).map((e) => e.id);
         await (_db.delete(

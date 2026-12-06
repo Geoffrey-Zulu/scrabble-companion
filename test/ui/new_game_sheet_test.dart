@@ -32,26 +32,29 @@ class _RecordingGameNotifier extends TestGameNotifier {
 }
 
 void main() {
+  bool? started;
+
+  /// Opens the sheet the way the app does, through showNewGameSheet (and so
+  /// showScBottomSheet).
   Future<_RecordingGameNotifier> pumpSheet(
     WidgetTester tester, {
     Size size = const Size(390, 844),
+    double keyboardInset = 0,
   }) async {
+    started = null;
     final notifier = _RecordingGameNotifier();
     await pumpSizedApp(
       tester,
       size: size,
+      viewInsets: EdgeInsets.only(bottom: keyboardInset),
       createGameNotifier: () => notifier,
       home: Scaffold(
-        body: Builder(
-          builder: (context) {
+        body: Consumer(
+          builder: (context, ref, _) {
             return Center(
               child: TextButton(
-                onPressed: () {
-                  showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => const NewGameSheet(),
-                  );
+                onPressed: () async {
+                  started = await showNewGameSheet(context, ref);
                 },
                 child: const Text('Open'),
               ),
@@ -67,7 +70,7 @@ void main() {
 
   testWidgets('new game sheet starts with two player fields', (tester) async {
     await pumpSheet(tester);
-    expect(find.text('New Game'), findsOneWidget);
+    expect(find.text('New game'), findsOneWidget);
     expect(find.text('2 players · 2–6'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
   });
@@ -127,11 +130,39 @@ void main() {
   testWidgets('start game uses blank defaults as Player N', (tester) async {
     final notifier = await pumpSheet(tester);
 
-    await tester.tap(find.text('Start Game'));
+    await tester.tap(find.text('Start game'));
     await tester.pumpAndSettle();
 
     expect(notifier.lastNames, ['', '']);
-    // Sheet dismissed after start.
-    expect(find.text('New Game'), findsNothing);
+    // Sheet dismissed after start, reporting the game started.
+    expect(find.text('New game'), findsNothing);
+    expect(started, isTrue);
+  });
+
+  testWidgets('dismissing the sheet reports no game started', (tester) async {
+    final notifier = await pumpSheet(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('New game'), findsNothing);
+    expect(started, isFalse);
+    expect(notifier.lastNames, isNull);
+  });
+
+  testWidgets('six players fit a small phone with the keyboard open', (
+    tester,
+  ) async {
+    final overflowed = await captureOverflows(tester, () async {
+      await pumpSheet(tester, size: const Size(360, 640), keyboardInset: 280);
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.byKey(const Key('add-player')));
+        await tester.pumpAndSettle();
+      }
+    });
+    expect(overflowed, isFalse);
+    // The sheet sits above the keyboard.
+    expect(
+      tester.getRect(find.text('Start game')).bottom,
+      lessThanOrEqualTo(640 - 280),
+    );
   });
 }

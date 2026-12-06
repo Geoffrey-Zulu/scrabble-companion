@@ -5,9 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../../../core/design/design.dart';
 import '../../../core/services/haptics_service.dart';
 import '../../../core/widgets/sc_buttons.dart';
+import '../../timer/presentation/mini_timer_bar.dart';
 import '../application/game_notifier.dart';
 import '../domain/game_models.dart';
+import '../domain/tiles.dart';
 import 'add_score_sheet.dart';
+import 'end_game_sheet.dart';
+import 'tile_marker.dart';
+import 'tile_tracker_sheet.dart';
 
 class ScoreScreen extends ConsumerWidget {
   const ScoreScreen({super.key});
@@ -22,10 +27,15 @@ class ScoreScreen extends ConsumerWidget {
         backgroundColor: colors.bg,
         body: const Center(child: CircularProgressIndicator()),
       ),
-      error: (error, _) => Scaffold(
-        backgroundColor: colors.bg,
-        body: Center(child: Text('Could not load game.\n$error')),
-      ),
+      error: (error, _) {
+        debugPrint('Score screen could not load the game: $error');
+        return _LoadError(
+          onHome: () {
+            ref.read(hapticsServiceProvider).selection();
+            context.go('/home');
+          },
+        );
+      },
       data: (game) {
         if (game == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -55,10 +65,12 @@ class _ScoreBody extends ConsumerWidget {
     WidgetRef ref,
     GamePlayer p,
   ) async {
+    final tracker = TileTracker.fromGame(game);
     final result = await showAddScoreSheet(
       context: context,
       player: p,
       round: game.round,
+      blanksAvailable: tracker.unseenBlanks,
     );
     if (result == null) {
       return;
@@ -70,6 +82,7 @@ class _ScoreBody extends ConsumerWidget {
           playerSeat: p.seatIndex,
           points: result.points,
           word: result.word,
+          tileMarks: result.tileMarks,
         );
   }
 
@@ -81,14 +94,20 @@ class _ScoreBody extends ConsumerWidget {
     final player = game.players.firstWhere(
       (p) => p.seatIndex == turn.playerSeat,
     );
+    // This turn's own blanks are free to re-mark while editing it.
+    final blanksAvailable =
+        TileTracker.fromGame(game).unseenBlanks +
+        TileMarks.blankCount(turn.tileMarks);
     final result = await showAddScoreSheet(
       context: context,
       player: player,
       round: turn.round,
       initialPoints: turn.points,
       initialWord: turn.word,
+      initialTileMarks: turn.tileMarks,
+      blanksAvailable: blanksAvailable,
       submitLabel: 'Save',
-      titleOverride: 'Edit ${turn.playerName}',
+      titleOverride: "Edit ${turn.playerName}'s turn",
     );
     if (result == null || turn.dbId == null) {
       return;
@@ -96,12 +115,26 @@ class _ScoreBody extends ConsumerWidget {
     await ref.read(hapticsServiceProvider).selection();
     await ref
         .read(gameProvider.notifier)
-        .editTurn(turnId: turn.dbId!, points: result.points, word: result.word);
+        .editTurn(
+          turnId: turn.dbId!,
+          points: result.points,
+          word: result.word,
+          tileMarks: result.tileMarks,
+        );
   }
 
   Future<void> _end(BuildContext context, WidgetRef ref) async {
-    await ref.read(hapticsServiceProvider).medium();
-    final finished = await ref.read(gameProvider.notifier).endGame();
+    await ref.read(hapticsServiceProvider).selection();
+    if (!context.mounted) {
+      return;
+    }
+    final settlement = await showEndGameSheet(context, players: game.players);
+    if (settlement == null) {
+      return;
+    }
+    final finished = await ref
+        .read(gameProvider.notifier)
+        .endGame(settlement: settlement);
     if (finished != null && context.mounted) {
       context.go('/game/winner', extra: finished);
     }
@@ -111,15 +144,15 @@ class _ScoreBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
-    final columns = game.players.length <= 2
-        ? 2
-        : (game.players.length <= 4 ? 2 : 3);
+    final columns = game.players.length <= 4 ? 2 : 3;
+    final tracker = TileTracker.fromGame(game);
 
     return Scaffold(
       backgroundColor: colors.bg,
       body: SafeArea(
         child: Column(
           children: [
+            const MiniTimerBar(forceVisible: true),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
               child: Row(
@@ -154,27 +187,29 @@ class _ScoreBody extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 children: [
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: game.players.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: columns == 3 ? 0.85 : 1.05,
-                    ),
-                    itemBuilder: (context, index) {
-                      final player = game.players[index];
-                      final isLeader =
-                          player.seatIndex == game.leaderSeat &&
-                          game.players.any((p) => p.score > 0);
-                      return _PlayerTile(
-                        player: player,
-                        isLeader: isLeader,
-                        onAdd: () => _addFor(context, ref, player),
-                        ref: ref,
-                      );
+                  _PlayerGrid(
+                    columns: columns,
+                    // Keeps the familiar near-square tiles at normal text
+                    // sizes; tiles grow past this when their content needs it.
+                    aspectRatio: columns == 3 ? 0.85 : 1.05,
+                    children: [
+                      for (final player in game.players)
+                        _PlayerTile(
+                          player: player,
+                          isLeader:
+                              player.seatIndex == game.leaderSeat &&
+                              game.players.any((p) => p.score > 0),
+                          onAdd: () => _addFor(context, ref, player),
+                          ref: ref,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _TilesCard(
+                    tracker: tracker,
+                    onTap: () {
+                      ref.read(hapticsServiceProvider).selection();
+                      showTileTrackerSheet(context, tracker);
                     },
                   ),
                   const SizedBox(height: 22),
@@ -228,17 +263,15 @@ class _ScoreBody extends ConsumerWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    turn.word == null || turn.word!.isEmpty
-                                        ? turn.playerName
-                                        : '${turn.playerName} · ${turn.word}',
-                                    style: textTheme.bodyMedium,
-                                  ),
-                                ),
+                                Expanded(child: _TurnLabel(turn: turn)),
                                 Text(
-                                  '+${turn.points}',
+                                  turn.points >= 0
+                                      ? '+${turn.points}'
+                                      : '${turn.points}',
                                   style: textTheme.titleMedium?.copyWith(
+                                    color: turn.points < 0
+                                        ? colors.invalid
+                                        : null,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
@@ -255,12 +288,207 @@ class _ScoreBody extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: ScSecondaryButton(
-                label: 'End Game',
+                label: 'End game',
                 expanded: true,
                 onPressed: () => _end(context, ref),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Ada · QUEEN" with blank letters highlighted; rack adjustments read as
+/// "Ada · tiles left QZ".
+class _TurnLabel extends StatelessWidget {
+  const _TurnLabel({required this.turn});
+
+  final GameTurn turn;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final word = turn.word;
+    final List<InlineSpan> detail;
+    if (!turn.isPlay) {
+      detail = [
+        TextSpan(
+          text: word == null ? ' · went out' : ' · tiles left $word',
+          style: TextStyle(color: colors.muted),
+        ),
+      ];
+    } else if (word == null || word.isEmpty) {
+      detail = const [];
+    } else {
+      detail = [
+        const TextSpan(text: ' · '),
+        ...markedWordSpans(context, word: word, tileMarks: turn.tileMarks),
+      ];
+    }
+    return Text.rich(
+      TextSpan(text: turn.playerName, children: detail),
+      style: style,
+    );
+  }
+}
+
+/// Both blanks at a glance (what each stands for) plus tiles left in the bag.
+class _TilesCard extends StatelessWidget {
+  const _TilesCard({required this.tracker, required this.onTap});
+
+  final TileTracker tracker;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    final blanks = [
+      for (final blank in tracker.blanksPlayed) blank.letter,
+      for (var i = 0; i < tracker.unseenBlanks; i++) null,
+    ];
+    return Material(
+      color: colors.card,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: colors.line),
+          ),
+          child: Row(
+            children: [
+              Text(
+                'BLANKS',
+                style: textTheme.labelMedium?.copyWith(color: colors.faint),
+              ),
+              const SizedBox(width: 10),
+              for (final letter in blanks) ...[
+                BlankTile(letter: letter, size: 28),
+                const SizedBox(width: 6),
+              ],
+              // Expanded + ellipsis: narrow phones and large text sizes must
+              // never overflow this row.
+              Expanded(
+                child: Text(
+                  tracker.hasData ? '${tracker.inBag} in bag' : 'Track tiles',
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(color: colors.muted),
+                ),
+              ),
+              Icon(Icons.chevron_right, color: colors.faintIcon, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Player tiles in rows of [columns]. Each row is as tall as its tallest
+/// tile's content (at least `width / aspectRatio`), so large text sizes or
+/// five or six players grow the tiles instead of overflowing them.
+class _PlayerGrid extends StatelessWidget {
+  const _PlayerGrid({
+    required this.columns,
+    required this.aspectRatio,
+    required this.children,
+  });
+
+  final int columns;
+  final double aspectRatio;
+  final List<Widget> children;
+
+  static const _gap = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth =
+            (constraints.maxWidth - _gap * (columns - 1)) / columns;
+        final minHeight = tileWidth / aspectRatio;
+        return Column(
+          children: [
+            for (var start = 0; start < children.length; start += columns) ...[
+              if (start > 0) const SizedBox(height: _gap),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = start; i < start + columns; i++) ...[
+                      if (i > start) const SizedBox(width: _gap),
+                      Expanded(
+                        child: i < children.length
+                            ? ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: minHeight,
+                                ),
+                                child: children[i],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Shown when the game can't be read; always offers a way back home.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onHome});
+
+  final VoidCallback onHome;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      backgroundColor: colors.bg,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.pageX),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Couldn’t load this game',
+                  textAlign: TextAlign.center,
+                  style: textTheme.headlineSmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Something went wrong while opening it. Head back home '
+                  'and try again.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(color: colors.muted),
+                ),
+                const SizedBox(height: AppSpacing.card),
+                ScPrimaryButton(
+                  label: 'Back to Home',
+                  expanded: true,
+                  onPressed: onHome,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -314,15 +542,25 @@ class _PlayerTile extends StatelessWidget {
                     Icons.emoji_events_outlined,
                     size: 16,
                     color: colors.accent,
+                    semanticLabel: 'Leader',
                   ),
               ],
             ),
             const Spacer(),
-            Text(
-              '${player.score}',
-              style: textTheme.displaySmall?.copyWith(
-                fontSize: 34,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            const SizedBox(height: 4),
+            // One line, shrunk to fit: three-digit scores in narrow tiles or
+            // at large text sizes must never wrap.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '${player.score}',
+                maxLines: 1,
+                softWrap: false,
+                style: textTheme.displaySmall?.copyWith(
+                  fontSize: 34,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -335,12 +573,19 @@ class _PlayerTile extends StatelessWidget {
                   onAdd();
                 },
                 borderRadius: BorderRadius.circular(12),
-                child: const SizedBox(
-                  height: 36,
-                  child: Center(
-                    child: Text(
-                      'Add',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSpacing.minTouchTarget,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Center(
+                      child: Text(
+                        'Add',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                 ),

@@ -27,7 +27,10 @@ class ScPrimaryButton extends StatelessWidget {
           Icon(icon, size: 20, color: colors.onAccent),
           const SizedBox(width: 8),
         ],
-        Text(label),
+        // Shrinks rather than overflowing in a narrow half-width slot.
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+        ),
       ],
     );
 
@@ -80,7 +83,7 @@ class ScSecondaryButton extends StatelessWidget {
           ),
           elevation: 0,
         ),
-        child: Text(label),
+        child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
       ),
     );
   }

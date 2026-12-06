@@ -96,10 +96,11 @@ class _NavButton extends StatelessWidget {
     final colors = context.appColors;
     final color = selected ? colors.ink : colors.muted;
 
+    // The visible Text supplies the label; repeating it here would make
+    // screen readers read it twice.
     return Semantics(
       button: true,
       selected: selected,
-      label: item.label,
       child: InkWell(
         onTap: onPressed,
         child: ConstrainedBox(

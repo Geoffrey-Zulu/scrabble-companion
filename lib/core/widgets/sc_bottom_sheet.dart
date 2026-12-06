@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import '../design/design.dart';
 
 /// Modal bottom sheet chrome matching the prototype (grabber + card surface).
+///
+/// Sheets close from the barrier, the back button or a drag - never from a
+/// tap on their own content, so a stray tap on a readout, a label or the gap
+/// between keys can't throw away a half-entered turn.
 Future<T?> showScBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -11,6 +15,10 @@ Future<T?> showScBottomSheet<T>({
   final colors = context.appColors;
   return showModalBottomSheet<T>(
     context: context,
+    // Over the whole app, not just the current tab: the barrier must also cover
+    // the bottom nav and the ad banner, which would otherwise stay live just
+    // below the sheet's buttons.
+    useRootNavigator: true,
     isScrollControlled: isScrollControlled,
     backgroundColor: colors.card,
     barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -29,8 +37,11 @@ Future<T?> showScBottomSheet<T>({
             FocusManager.instance.primaryFocus?.unfocus();
           }
         },
+        // A tap outside a text field closes the keyboard (and nothing else).
+        // Kept out of semantics so static text doesn't announce as a button.
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
+          excludeFromSemantics: true,
           onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
           child: Padding(
             padding: EdgeInsets.only(bottom: keyboard),

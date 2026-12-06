@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/ads/ads_controller.dart';
 import '../../../core/design/design.dart';
 import '../../../core/services/haptics_service.dart';
 import '../../../core/settings/app_settings.dart';
@@ -13,6 +14,9 @@ import 'privacy_policy_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  /// Shown under About. A test keeps it equal to pubspec.yaml's version name.
+  static const version = '0.3.0';
 
   static final _whatsAppUri = Uri.parse('https://wa.me/260962572925');
   static final _feedbackEmailUri = Uri(
@@ -46,6 +50,9 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final adPrivacyRequired = ref.watch(
+      adsControllerProvider.select((state) => state.privacyOptionsRequired),
+    );
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final notifier = ref.read(settingsProvider.notifier);
@@ -84,8 +91,8 @@ class SettingsScreen extends ConsumerWidget {
                     options: DictionaryLocale.values,
                     selected: settings.dictionaryLocale,
                     labelBuilder: (locale) => switch (locale) {
-                      DictionaryLocale.northAmerican => 'NWL',
-                      DictionaryLocale.british => 'CSW',
+                      DictionaryLocale.northAmerican => 'NWL2023',
+                      DictionaryLocale.british => 'CSW21',
                     },
                     onSelected: notifier.setDictionaryLocale,
                   ),
@@ -135,17 +142,30 @@ class SettingsScreen extends ConsumerWidget {
                     showScrabbleRulesSheet(context);
                   },
                 ),
-                const _AboutLine(title: 'Version', value: '0.1.0'),
+                const _AboutLine(title: 'Version', value: version),
                 _AboutLine(
-                  title: 'Privacy Policy',
+                  title: 'Privacy policy',
                   showChevron: true,
                   onTap: () {
                     ref.read(hapticsServiceProvider).selection();
                     showPrivacyPolicySheet(context);
                   },
                 ),
+                // Required by Google's consent rules where the user's region
+                // needs a way to revisit ad consent (EEA, UK, Switzerland).
+                if (adPrivacyRequired)
+                  _AboutLine(
+                    title: 'Ad privacy choices',
+                    showChevron: true,
+                    onTap: () {
+                      ref.read(hapticsServiceProvider).selection();
+                      ref
+                          .read(adsControllerProvider.notifier)
+                          .showPrivacyOptions();
+                    },
+                  ),
                 _AboutLine(
-                  title: 'Send Feedback',
+                  title: 'Send feedback',
                   showChevron: true,
                   onTap: () => _sendFeedback(ref),
                 ),
@@ -198,7 +218,7 @@ class SettingsScreen extends ConsumerWidget {
                           padding: const EdgeInsets.only(top: 2),
                           child: Icon(
                             Icons.chevron_right,
-                            color: colors.faint,
+                            color: colors.faintIcon,
                             size: 22,
                           ),
                         ),
@@ -315,13 +335,16 @@ class _ToggleSetting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-      child: Row(
-        children: [
-          Expanded(child: Text(title, style: textTheme.titleMedium)),
-          Switch.adaptive(value: value, onChanged: onChanged),
-        ],
+    // One node so screen readers announce the title with the switch state.
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(child: Text(title, style: textTheme.titleMedium)),
+            Switch.adaptive(value: value, onChanged: onChanged),
+          ],
+        ),
       ),
     );
   }
@@ -356,7 +379,7 @@ class _AboutLine extends StatelessWidget {
               style: textTheme.bodyMedium?.copyWith(color: colors.muted),
             ),
           if (showChevron)
-            Icon(Icons.chevron_right, color: colors.faint, size: 22),
+            Icon(Icons.chevron_right, color: colors.faintIcon, size: 22),
         ],
       ),
     );
@@ -389,10 +412,12 @@ class _ChipRow<T> extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (final option in options)
+          // The label comes from the Text below; repeating it here would make
+          // screen readers read it twice.
           Semantics(
             button: true,
             selected: option == selected,
-            label: labelBuilder(option),
+            inMutuallyExclusiveGroup: true,
             child: Material(
               color: option == selected ? colors.accentSoft : colors.field,
               borderRadius: BorderRadius.circular(16),
@@ -448,27 +473,36 @@ class _ThemeSegment extends StatelessWidget {
           children: [
             for (final mode in AppThemeMode.values)
               Expanded(
-                child: Material(
-                  color: mode == selected ? colors.card : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  elevation: mode == selected ? 1 : 0,
-                  shadowColor: Colors.black26,
-                  child: InkWell(
-                    onTap: () => onSelected(mode),
+                child: Semantics(
+                  button: true,
+                  selected: mode == selected,
+                  inMutuallyExclusiveGroup: true,
+                  child: Material(
+                    color: mode == selected
+                        ? colors.raised
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      height: 36,
-                      child: Center(
-                        child: Text(
-                          switch (mode) {
-                            AppThemeMode.light => 'Light',
-                            AppThemeMode.dark => 'Dark',
-                            AppThemeMode.system => 'System',
-                          },
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: mode == selected ? colors.ink : colors.muted,
+                    elevation: mode == selected ? 1 : 0,
+                    shadowColor: Colors.black26,
+                    child: InkWell(
+                      onTap: () => onSelected(mode),
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        height: AppSpacing.minTouchTarget,
+                        child: Center(
+                          child: Text(
+                            switch (mode) {
+                              AppThemeMode.light => 'Light',
+                              AppThemeMode.dark => 'Dark',
+                              AppThemeMode.system => 'System',
+                            },
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: mode == selected
+                                  ? colors.ink
+                                  : colors.muted,
+                            ),
                           ),
                         ),
                       ),
@@ -497,21 +531,26 @@ class _TextSizeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Material(
-      color: selected ? colors.accentSoft : colors.field,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: selected ? colors.accentSoft : colors.field,
         borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          height: 38,
-          child: Center(
-            child: Text(
-              option.label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: selected ? colors.accent : colors.muted,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: AppSpacing.minTouchTarget,
+            child: Center(
+              child: Text(
+                option.label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? colors.accent : colors.muted,
+                ),
               ),
             ),
           ),

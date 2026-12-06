@@ -93,94 +93,91 @@ class _NewGameSheetState extends ConsumerState<NewGameSheet> {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
     final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: _dismissKeyboard,
-      child: SizedBox(
-        height: maxHeight - viewInsets.clamp(0, maxHeight * 0.4),
-        child: ScBottomSheetBody(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('New Game', style: textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text(
-                '${_controllers.length} players · 2–6',
-                style: textTheme.bodySmall?.copyWith(color: colors.muted),
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: ListView.separated(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: _controllers.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) {
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: ValueKey('player-field-$i'),
-                            controller: _controllers[i],
-                            focusNode: _focusNodes[i],
-                            textCapitalization: TextCapitalization.words,
-                            textInputAction: i == _controllers.length - 1
-                                ? TextInputAction.done
-                                : TextInputAction.next,
-                            onSubmitted: (_) {
-                              if (i < _focusNodes.length - 1) {
-                                _focusNodes[i + 1].requestFocus();
-                              } else {
-                                _dismissKeyboard();
-                              }
-                            },
-                            decoration: InputDecoration(
-                              hintText: 'Player ${i + 1}',
-                              filled: true,
-                              fillColor: colors.field,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide.none,
-                              ),
+    // Taps outside a text field close the keyboard via showScBottomSheet.
+    return SizedBox(
+      height: maxHeight - viewInsets.clamp(0, maxHeight * 0.4),
+      child: ScBottomSheetBody(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('New game', style: textTheme.headlineSmall),
+            const SizedBox(height: 4),
+            Text(
+              '${_controllers.length} players · 2–6',
+              style: textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: ListView.separated(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                itemCount: _controllers.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, i) {
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: ValueKey('player-field-$i'),
+                          controller: _controllers[i],
+                          focusNode: _focusNodes[i],
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: i == _controllers.length - 1
+                              ? TextInputAction.done
+                              : TextInputAction.next,
+                          onSubmitted: (_) {
+                            if (i < _focusNodes.length - 1) {
+                              _focusNodes[i + 1].requestFocus();
+                            } else {
+                              _dismissKeyboard();
+                            }
+                          },
+                          decoration: InputDecoration(
+                            hintText: 'Player ${i + 1}',
+                            filled: true,
+                            fillColor: colors.field,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
                             ),
-                            inputFormatters: [
-                              LengthLimitingTextInputFormatter(18),
-                            ],
                           ),
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(18),
+                          ],
                         ),
-                        if (_controllers.length > 2) ...[
-                          const SizedBox(width: 8),
-                          IconButton(
-                            tooltip: 'Remove player',
-                            onPressed: () => _removeAt(i),
-                            icon: Icon(Icons.close, color: colors.muted),
-                          ),
-                        ],
+                      ),
+                      if (_controllers.length > 2) ...[
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: 'Remove player',
+                          onPressed: () => _removeAt(i),
+                          icon: Icon(Icons.close, color: colors.muted),
+                        ),
                       ],
-                    );
-                  },
+                    ],
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (_controllers.length < 6)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('add-player'),
+                  onPressed: _addPlayer,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add player'),
                 ),
               ),
-              const SizedBox(height: 8),
-              if (_controllers.length < 6)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('add-player'),
-                    onPressed: _addPlayer,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add player'),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              ScPrimaryButton(
-                label: 'Start Game',
-                expanded: true,
-                onPressed: _start,
-              ),
-            ],
-          ),
+            const SizedBox(height: 8),
+            ScPrimaryButton(
+              label: 'Start game',
+              expanded: true,
+              onPressed: _start,
+            ),
+          ],
         ),
       ),
     );

@@ -7,58 +7,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/design.dart';
 import '../../../core/services/haptics_service.dart';
-import '../../../core/services/sound_service.dart';
-import '../../../core/settings/settings_notifier.dart';
 import '../../../core/widgets/sc_buttons.dart';
 import '../../../core/widgets/sc_timer_ring.dart';
 import '../../score_keeper/application/game_notifier.dart';
 import '../application/timer_notifier.dart';
 
-class TimerScreen extends ConsumerStatefulWidget {
+/// Full turn timer. Backgrounding pauses the clock via [TimerNotifier], which
+/// owns the lifecycle listener so it also works while this screen is not
+/// mounted (e.g. from the score screen's mini bar).
+class TimerScreen extends ConsumerWidget {
   const TimerScreen({super.key});
 
   @override
-  ConsumerState<TimerScreen> createState() => _TimerScreenState();
-}
-
-class _TimerScreenState extends ConsumerState<TimerScreen>
-    with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      ref.read(timerProvider.notifier).pauseForBackground();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.watch(soundServiceProvider);
-
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final timer = ref.watch(timerProvider);
     final notifier = ref.read(timerProvider.notifier);
-    final settings = ref.watch(settingsProvider);
     final game = ref.watch(gameProvider).value;
     final players = game?.players ?? [];
     final currentPlayerName = (timer.playerIndex < players.length)
         ? players[timer.playerIndex].name
         : 'Player ${timer.playerIndex + 1}';
 
-    final inWarn = timer.isInWarning(settings.warnAtSeconds);
+    final inWarn = timer.isInWarning;
     final ringColor = timer.isExpired || inWarn
         ? colors.invalid
         : (timer.isRunning ? colors.accent : colors.ink);
@@ -100,18 +72,20 @@ class _TimerScreenState extends ConsumerState<TimerScreen>
                     SizedBox(
                       height: math.max(16, constraints.maxHeight * 0.035),
                     ),
-                    Semantics(
-                      label:
-                          'Timer ${timer.formattedRemaining}, ${timer.statusLabel}',
-                      liveRegion: true,
-                      child: ScTimerRing(
-                        size: ringSize,
-                        progress: timer.progress,
-                        color: ringColor,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
+                    ScTimerRing(
+                      size: ringSize,
+                      progress: timer.progress,
+                      color: ringColor,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Read on focus only: a live region here would make
+                          // TalkBack announce every second.
+                          Semantics(
+                            container: true,
+                            label: 'Time left ${timer.formattedRemaining}',
+                            excludeSemantics: true,
+                            child: Text(
                               timer.formattedRemaining,
                               style:
                                   textTheme.displayLarge?.copyWith(
@@ -123,15 +97,23 @@ class _TimerScreenState extends ConsumerState<TimerScreen>
                                     fontSize: ringSize < 240 ? 52 : 64,
                                   ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
+                          ),
+                          const SizedBox(height: 6),
+                          // Live region that changes only on start, pause,
+                          // the 10 s warning and time up.
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            label: timer.spokenStatus,
+                            excludeSemantics: true,
+                            child: Text(
                               timer.statusLabel,
                               style: textTheme.bodySmall?.copyWith(
                                 color: colors.faint,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                     SizedBox(

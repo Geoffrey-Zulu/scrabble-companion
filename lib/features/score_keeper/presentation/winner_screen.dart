@@ -7,6 +7,7 @@ import '../../../core/services/haptics_service.dart';
 import '../../../core/widgets/sc_buttons.dart';
 import '../application/game_notifier.dart';
 import '../domain/game_models.dart';
+import 'game_format.dart';
 import 'new_game_sheet.dart';
 
 class WinnerScreen extends ConsumerStatefulWidget {
@@ -70,8 +71,12 @@ class _WinnerScreenState extends ConsumerState<WinnerScreen>
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
-    final winner = widget.game.winner;
-    final stats = GameStats.fromGame(widget.game);
+    final game = widget.game;
+    final outcome = game.outcome;
+    final winners = game.winners;
+    final names = GameFormat.names([for (final p in winners) p.name]);
+    final score = winners.isEmpty ? 0 : winners.first.score;
+    final stats = GameStats.fromGame(game);
     final curved = CurvedAnimation(parent: _enter, curve: AppMotion.emphasized);
 
     return Scaffold(
@@ -95,26 +100,42 @@ class _WinnerScreenState extends ConsumerState<WinnerScreen>
                         ).animate(curved),
                         child: Column(
                           children: [
-                            Text(
-                              'WINNER',
-                              style: textTheme.labelMedium?.copyWith(
-                                color: colors.accent,
-                                letterSpacing: 0.1 * 12,
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                outcome.isTie ? 'IT’S A TIE' : 'WINNER',
+                                style: textTheme.labelMedium?.copyWith(
+                                  color: colors.accent,
+                                  letterSpacing: 0.1 * 12,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              winner.name,
+                              names,
                               textAlign: TextAlign.center,
                               style: textTheme.displaySmall,
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${winner.score} points',
+                              outcome.isTie
+                                  ? '$score points each'
+                                  : '$score points',
                               style: textTheme.titleLarge?.copyWith(
                                 color: colors.muted,
                               ),
                             ),
+                            if (outcome.decidedByTiebreak) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'Tied on points; won on the higher score '
+                                'before leftover tiles.',
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.faint,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -152,7 +173,7 @@ class _WinnerScreenState extends ConsumerState<WinnerScreen>
                             ),
                             _StatCard(
                               label: 'Duration',
-                              value: stats.durationLabel,
+                              value: GameFormat.duration(stats.duration),
                             ),
                           ],
                         ),
@@ -169,7 +190,7 @@ class _WinnerScreenState extends ConsumerState<WinnerScreen>
                   const SizedBox(width: 10),
                   Expanded(
                     child: ScPrimaryButton(
-                      label: 'New Game',
+                      label: 'New game',
                       onPressed: _newGame,
                     ),
                   ),

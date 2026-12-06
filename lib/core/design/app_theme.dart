@@ -7,10 +7,19 @@ import 'app_spacing.dart';
 import 'app_typography.dart';
 
 /// Builds light and dark [ThemeData] from design tokens.
+///
+/// Each theme is built once and reused. A fresh [ThemeData] never equals the
+/// previous one (its [WidgetStateProperty] closures have no `==`), so building
+/// per frame would restart the theme crossfade and rebuild every
+/// `Theme.of` dependant on each app rebuild. Token edits need a hot restart.
 abstract final class AppTheme {
-  static ThemeData light() => _build(AppColors.light, Brightness.light);
+  static ThemeData light() => _light;
 
-  static ThemeData dark() => _build(AppColors.dark, Brightness.dark);
+  static ThemeData dark() => _dark;
+
+  static final ThemeData _light = _build(AppColors.light, Brightness.light);
+
+  static final ThemeData _dark = _build(AppColors.dark, Brightness.dark);
 
   static ThemeData _build(AppColors colors, Brightness brightness) {
     final textTheme = AppTypography.textTheme(colors);

@@ -37,7 +37,11 @@ final lexiconProvider = FutureProvider<Lexicon>((ref) async {
 });
 
 /// Loads persisted settings once. Keep watched so the database stays warm.
+///
+/// Never retried: a failed load leaves the defaults in place and later
+/// changes are saved (see `settingsPersistenceProvider`); a delayed retry
+/// would otherwise overwrite whatever the user changed in the meantime.
 final settingsBootstrapProvider = FutureProvider<void>((ref) async {
   final loaded = await ref.watch(settingsRepositoryProvider).load();
   ref.read(settingsProvider.notifier).hydrate(loaded);
-});
+}, retry: (retryCount, error) => null);
