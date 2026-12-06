@@ -10,6 +10,7 @@ import '../core/providers.dart';
 import '../core/services/timer_wake_lock.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_notifier.dart';
+import '../core/settings/settings_persistence.dart';
 import '../features/splash/presentation/splash_screen.dart';
 import 'router.dart';
 
@@ -26,25 +27,28 @@ class ScrabbleApp extends ConsumerStatefulWidget {
 
 class _ScrabbleAppState extends ConsumerState<ScrabbleApp> {
   var _showSplash = true;
-  var _hydrated = false;
+
+  void _onSplashFinished() {
+    if (!mounted) {
+      return;
+    }
+    setState(() => _showSplash = false);
+    // After the splash so a consent form (EEA/UK) never covers the brand
+    // animation.
+    unawaited(ref.read(adsControllerProvider.notifier).start());
+    // Parse the word list in the background so the first check is instant.
+    // Failures surface on the Dictionary screen, which watches the provider.
+    ref.read(lexiconProvider.future).ignore();
+  }
 
   @override
   Widget build(BuildContext context) {
     ref
-      ..watch(settingsBootstrapProvider)
-      ..watch(timerWakeLockProvider)
-      ..listen(settingsBootstrapProvider, (previous, next) {
-        next.whenData((_) {
-          _hydrated = true;
-        });
-      })
-      ..listen<AppSettings>(settingsProvider, (previous, next) {
-        if (!_hydrated || previous == null) {
-          return;
-        }
-        ref.read(settingsRepositoryProvider).save(next);
-      });
-    final settings = ref.watch(settingsProvider);
+      ..watch(settingsPersistenceProvider)
+      ..watch(timerWakeLockProvider);
+    // Only what MaterialApp needs, so other settings never rebuild the app.
+    final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
+    final textScale = ref.watch(settingsProvider.select((s) => s.textScale));
     final router = ref.watch(_routerProvider);
 
     return MaterialApp.router(
@@ -52,7 +56,7 @@ class _ScrabbleAppState extends ConsumerState<ScrabbleApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: switch (settings.themeMode) {
+      themeMode: switch (themeMode) {
         AppThemeMode.light => ThemeMode.light,
         AppThemeMode.dark => ThemeMode.dark,
         AppThemeMode.system => ThemeMode.system,
@@ -64,9 +68,7 @@ class _ScrabbleAppState extends ConsumerState<ScrabbleApp> {
         final media = MediaQuery.of(context);
         final systemFactor = media.textScaler.scale(16) / 16;
         final scaled = media.copyWith(
-          textScaler: TextScaler.linear(
-            systemFactor * settings.textScale.factor,
-          ),
+          textScaler: TextScaler.linear(systemFactor * textScale.factor),
         );
 
         return MediaQuery(
@@ -80,18 +82,7 @@ class _ScrabbleAppState extends ConsumerState<ScrabbleApp> {
                 child ?? const SizedBox.shrink(),
                 if (_showSplash)
                   Positioned.fill(
-                    child: SplashScreen(
-                      onFinished: () {
-                        if (mounted) {
-                          setState(() => _showSplash = false);
-                          // After the splash so a consent form (EEA/UK) never
-                          // covers the brand animation.
-                          unawaited(
-                            ref.read(adsControllerProvider.notifier).start(),
-                          );
-                        }
-                      },
-                    ),
+                    child: SplashScreen(onFinished: _onSplashFinished),
                   ),
               ],
             ),

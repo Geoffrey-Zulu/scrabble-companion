@@ -22,4 +22,21 @@ abstract final class AdIds {
     }
     return _releaseBanner.isEmpty ? null : _releaseBanner;
   }
+
+  /// Devices that always get test ads, even from the live unit in a release
+  /// build, so the owner can use the store build on their own phone safely.
+  ///
+  /// Pass them at build time, comma-separated:
+  /// `flutter build apk --dart-define=ADMOB_TEST_DEVICE_IDS=ID1,ID2`.
+  /// A device's ID is printed in logcat ("Use
+  /// RequestConfiguration.Builder().setTestDeviceIds(...)") the first time it
+  /// requests an ad.
+  static List<String> get testDeviceIds =>
+      parseTestDeviceIds(const String.fromEnvironment('ADMOB_TEST_DEVICE_IDS'));
+
+  @visibleForTesting
+  static List<String> parseTestDeviceIds(String raw) => [
+    for (final id in raw.split(','))
+      if (id.trim().isNotEmpty) id.trim(),
+  ];
 }

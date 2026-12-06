@@ -119,4 +119,101 @@ void main() {
     final names = columns.map((c) => c.read<String>('name')).toSet();
     expect(names, containsAll(['tile_marks', 'kind']));
   });
+
+  Future<Set<String>> indexNames(AppDatabase db) async {
+    final rows = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' "
+          "AND name IN ('players_game_id', 'turns_game_id')",
+        )
+        .get();
+    return {for (final r in rows) r.read<String>('name')};
+  }
+
+  Future<Set<String>> turnColumns(AppDatabase db) async {
+    final rows = await db.customSelect('PRAGMA table_info(turns)').get();
+    return {for (final r in rows) r.read<String>('name')};
+  }
+
+  const oneGame = """
+    INSERT INTO games (id, started_at, finished)
+      VALUES ('g-1', 1767225600, 0);
+    INSERT INTO players (game_id, name, seat_index, final_score)
+      VALUES ('g-1', 'Ada', 0, 24), ('g-1', 'Ben', 1, 0);
+    INSERT INTO turns (game_id, player_id, round, points, word)
+      VALUES ('g-1', 1, 1, 24, 'QUIZ');
+  """;
+
+  test('v1 → v2 survives a column that is already there', () async {
+    // A half-applied upgrade: tile_marks was added but user_version is still
+    // 1, so the next launch runs the v1 → v2 step again.
+    final db = openLegacy(
+      version: 1,
+      schema:
+          '${fixture('schema_v1.sql')}\n'
+          'ALTER TABLE turns ADD COLUMN tile_marks TEXT NULL;',
+      seed: oneGame,
+    );
+    addTearDown(db.close);
+
+    final game = await GameRepository(db).loadActive();
+
+    expect(game!.history.single.word, 'QUIZ');
+    expect(game.history.single.kind, TurnKind.play);
+    expect(await turnColumns(db), containsAll(['tile_marks', 'kind']));
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.first, db.schemaVersion);
+  });
+
+  test('v1 → v2 survives both columns already being there', () async {
+    final db = openLegacy(
+      version: 1,
+      schema:
+          '${fixture('schema_v1.sql')}\n'
+          'ALTER TABLE turns ADD COLUMN tile_marks TEXT NULL;\n'
+          "ALTER TABLE turns ADD COLUMN kind TEXT NOT NULL DEFAULT 'play';",
+      seed: oneGame,
+    );
+    addTearDown(db.close);
+
+    final game = await GameRepository(db).loadActive();
+
+    expect(game!.players.map((p) => p.score), [24, 0]);
+  });
+
+  test('game_id indexes exist on a fresh install', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    expect(await indexNames(db), {'players_game_id', 'turns_game_id'});
+  });
+
+  test('game_id indexes are added by the v1 → v2 upgrade', () async {
+    final db = openLegacy(
+      version: 1,
+      schema: fixture('schema_v1.sql'),
+      seed: oneGame,
+    );
+    addTearDown(db.close);
+
+    expect(await indexNames(db), {'players_game_id', 'turns_game_id'});
+  });
+
+  test('game_id indexes are added to a v2 database that lacks them', () async {
+    // Dev devices ran v2 before the indexes existed; no upgrade step runs
+    // for them, so the indexes must still appear on open.
+    final db = openLegacy(
+      version: 2,
+      schema:
+          '${fixture('schema_v1.sql')}\n'
+          'ALTER TABLE turns ADD COLUMN tile_marks TEXT NULL;\n'
+          "ALTER TABLE turns ADD COLUMN kind TEXT NOT NULL DEFAULT 'play';",
+      seed: oneGame,
+    );
+    addTearDown(db.close);
+
+    expect(await indexNames(db), {'players_game_id', 'turns_game_id'});
+    final game = await GameRepository(db).loadActive();
+    expect(game!.history.single.points, 24);
+  });
 }

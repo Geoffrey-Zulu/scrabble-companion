@@ -48,41 +48,65 @@ persists asynchronously.
 ## Timer
 
 ```
-toggle
-  → TimerNotifier.start/pause
-  → HapticsService (if enabled)
-  → Stopwatch start/stop
-  → UI ticker watches remainingDuration
+toggle (TimerScreen, MiniTimerBar, Home card)
+  → TimerNotifier.resumeOrStart / pause
+  → HapticsService (medium on start, light on pause; if enabled)
+  → Stopwatch start/stop; 50 ms ticker → _applyRemaining
+  → keepScreenOnProvider held while running (core wake lock applies it)
 
-remaining ≤ warnAt (first crossing only)
-  → SoundService.playWarning once (mode A/B; no loop for full threshold)
+remaining ≤ 10 s (first crossing only; fixed, not read from settings)
+  → SoundService.playWarning once (assets/audio/sound1.mp3, ~13 s;
+    the same clip for every sound mode, silent when sound is off)
   → HapticsService.medium
-  → per-second selection haptics while still in warn window
+  → per-second selection haptics while still in the warn window
 
 remaining == 0
   → state = expired
-  → SoundService.playExpiry (reuses same clip; stops prior play)
-  → HapticsService.heavy
+  → SoundService.stop (the warning clip is cut, never restarted)
+  → HapticsService.expiryPulse
 
-Sound policy: assets are ~11–13s stings, not continuous alarms. A flexible
-warnAt (5–30s) still triggers a single entry chime + expiry chime; urgency
-between those is carried by ring color + haptics.```
+pause / resume
+  → pause samples the stopwatch through _applyRemaining (so a clock that
+    already hit zero expires instead of pausing at 0:00)
+  → SoundService.pausePlayback; resume continues a mid-warning clip
 
-Player switch (game active):
+reset / new duration / player change
+  → SoundService.stop (pause + rewind; the clip stays loaded)
+```
+
+Sound policy: one chime per turn, started at the 10 s warning and stopped at
+expiry or reset. There is no separate expiry chime; expiry is a haptic pulse.
+Urgency between the two is carried by ring colour + haptics. The sound service
+is created when the timer is first built, so the clip is loaded before the
+first warning.
+
+Player switch / duration change:
 
 ```
-switchPlayer / chip tap
-  → tPlayer = next/index
+switchPlayer (next turn)
+  → playerIndex = next
   → remaining = duration
-  → running = false
+  → keeps running if it was running
+
+selectPlayer (chip tap)
+  → playerIndex = index, remaining = duration, idle
+
+setDuration (wheel; only while not running)
+  → keeps playerIndex
+  → remaining = new duration, idle (a paused turn starts over)
+  → same duration again is a no-op
 ```
 
 Background:
 
 ```
-AppLifecycleState.paused
+AppLifecycleState.hidden / paused
+  → AppLifecycleListener owned by TimerNotifier (works on any screen)
   → TimerNotifier.pauseForBackground()  # v1 policy: pause
 ```
+
+Screen reader: the countdown is read on focus only. A live region announces
+just the status changes (started, paused, under 10 s left, time's up).
 
 ---
 

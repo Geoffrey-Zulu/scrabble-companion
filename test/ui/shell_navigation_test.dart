@@ -1,33 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:scrabble_companion/app/app.dart';
 import 'package:scrabble_companion/core/widgets/sc_bottom_nav.dart';
 
 import '../support/pump_app.dart';
 
 void main() {
-  Future<void> pumpShell(
-    WidgetTester tester, {
-    Size size = const Size(390, 844),
-  }) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() async {
-      await tester.binding.setSurfaceSize(null);
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: testServiceOverrides(),
-        child: const ScrabbleApp(),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1200));
-    await tester.pump();
-  }
-
   Finder navLabel(String label) {
     return find.descendant(
       of: find.byType(ScBottomNav),

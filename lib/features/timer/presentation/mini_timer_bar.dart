@@ -32,7 +32,7 @@ class MiniTimerBar extends ConsumerWidget {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final notifier = ref.read(timerProvider.notifier);
-    final warn = timer.isInWarning(TimerNotifier.warnAtSeconds);
+    final warn = timer.isInWarning;
     final timeColor = timer.isExpired || warn ? colors.invalid : colors.ink;
 
     return Material(
@@ -49,7 +49,8 @@ class MiniTimerBar extends ConsumerWidget {
             border: Border(bottom: BorderSide(color: colors.line)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            // 6 + 44 + 6 keeps the bar at its previous 56 px height.
+            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
             child: Row(
               children: [
                 Icon(Icons.timer_outlined, size: 18, color: colors.muted),
@@ -62,11 +63,15 @@ class MiniTimerBar extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  timer.statusLabel,
-                  style: textTheme.bodySmall?.copyWith(color: colors.faint),
+                Expanded(
+                  child: Text(
+                    timer.statusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(color: colors.faint),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 _MiniIconButton(
                   icon: timer.isRunning
                       ? Icons.pause_rounded
@@ -77,6 +82,9 @@ class MiniTimerBar extends ConsumerWidget {
                     unawaited(notifier.toggle());
                   },
                 ),
+                // Visible gap so a slightly-off tap on Pause can't reset the
+                // turn.
+                const SizedBox(width: _MiniIconButton.gap),
                 _MiniIconButton(
                   icon: Icons.refresh_rounded,
                   tooltip: 'Reset',
@@ -101,6 +109,12 @@ class _MiniIconButton extends StatelessWidget {
     required this.onPressed,
   });
 
+  /// Touch target edge (at least [AppSpacing.minTouchTarget]).
+  static const double size = AppSpacing.minTouchTarget;
+
+  /// Space between the two buttons.
+  static const double gap = 12;
+
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
@@ -110,10 +124,16 @@ class _MiniIconButton extends StatelessWidget {
     final colors = context.appColors;
     return IconButton(
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
       onPressed: onPressed,
+      // Filled circle so each target, and the gap between them, is visible.
+      style: IconButton.styleFrom(
+        backgroundColor: colors.field,
+        fixedSize: const Size.square(size),
+        minimumSize: const Size.square(size),
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       icon: Icon(icon, color: colors.ink, size: 22),
     );
   }

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import 'package:scrabble_companion/core/ads/ad_ids.dart';
 import 'package:scrabble_companion/core/ads/ads_controller.dart';
 
 class FakeAdsGateway implements AdsGateway {
@@ -44,6 +46,29 @@ class FakeAdsGateway implements AdsGateway {
 
   @override
   Future<void> initializeSdk() async => sdkStarts++;
+}
+
+/// Stands in for the Mobile Ads plugin; records calls in order.
+class FakeMobileAds implements MobileAds {
+  final calls = <String>[];
+  RequestConfiguration? configuration;
+
+  @override
+  Future<void> updateRequestConfiguration(
+    RequestConfiguration requestConfiguration,
+  ) async {
+    calls.add('configure');
+    configuration = requestConfiguration;
+  }
+
+  @override
+  Future<InitializationStatus> initialize() async {
+    calls.add('initialize');
+    return InitializationStatus(const {});
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -112,5 +137,35 @@ void main() {
 
     expect(gateway.privacyFormShows, 1);
     expect(container.read(adsControllerProvider).canShowAds, isTrue);
+  });
+
+  group('request configuration', () {
+    test('caps ad content at PG before the SDK starts', () async {
+      final mobileAds = FakeMobileAds();
+
+      await GoogleAdsGateway(mobileAds: mobileAds).initializeSdk();
+
+      expect(mobileAds.calls, ['configure', 'initialize']);
+      expect(
+        mobileAds.configuration?.maxAdContentRating,
+        MaxAdContentRating.pg,
+      );
+      // No ADMOB_TEST_DEVICE_IDS define in tests.
+      expect(mobileAds.configuration?.testDeviceIds, isNull);
+    });
+
+    test('passes test device IDs only when some are given', () {
+      expect(
+        adRequestConfiguration(testDeviceIds: ['A1', 'B2']).testDeviceIds,
+        ['A1', 'B2'],
+      );
+      expect(adRequestConfiguration(testDeviceIds: []).testDeviceIds, isNull);
+    });
+
+    test('parses a comma-separated device ID list', () {
+      expect(AdIds.parseTestDeviceIds(' A1, ,B2 ,'), ['A1', 'B2']);
+      expect(AdIds.parseTestDeviceIds(''), isEmpty);
+      expect(AdIds.testDeviceIds, isEmpty);
+    });
   });
 }

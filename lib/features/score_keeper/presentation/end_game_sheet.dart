@@ -87,7 +87,7 @@ class _EndGameSheetState extends ConsumerState<_EndGameSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Finish game', style: textTheme.headlineSmall),
+          Text('End game', style: textTheme.headlineSmall),
           const SizedBox(height: 4),
           Text(
             'Each player loses the value of the tiles left on their rack. '
@@ -149,14 +149,14 @@ class _EndGameSheetState extends ConsumerState<_EndGameSheet> {
           ),
           const SizedBox(height: 12),
           ScPrimaryButton(
-            label: 'Finish game',
+            label: 'End game',
             expanded: true,
             onPressed: () => _finish(skip: false),
           ),
           const SizedBox(height: 4),
           TextButton(
             onPressed: () => _finish(skip: true),
-            child: const Text('Skip, finish without changes'),
+            child: const Text('Skip, end without rack changes'),
           ),
         ],
       ),

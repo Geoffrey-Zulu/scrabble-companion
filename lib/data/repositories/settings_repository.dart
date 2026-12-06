@@ -12,19 +12,33 @@ class SettingsRepository {
     final row = await (_db.select(
       _db.settingsRows,
     )..where((t) => t.id.equals(1))).getSingleOrNull();
+    const defaults = AppSettings();
     if (row == null) {
-      const defaults = AppSettings();
       await save(defaults);
       return defaults;
     }
+    // Unknown names (a downgrade, or an option that was removed) fall back to
+    // the default instead of throwing and blocking every later save.
     return AppSettings(
-      themeMode: AppThemeMode.values.byName(row.themeMode),
-      textScale: TextScaleOption.values.byName(row.textScale),
+      themeMode: _parse(AppThemeMode.values, row.themeMode, defaults.themeMode),
+      textScale: _parse(
+        TextScaleOption.values,
+        row.textScale,
+        defaults.textScale,
+      ),
       warnAtSeconds: row.warnAtSeconds,
-      soundMode: TimerSoundMode.values.byName(row.soundMode),
+      soundMode: _parse(
+        TimerSoundMode.values,
+        row.soundMode,
+        defaults.soundMode,
+      ),
       soundVolume: row.soundVolume,
       hapticsEnabled: row.hapticsEnabled,
-      dictionaryLocale: DictionaryLocale.values.byName(row.dictionaryLocale),
+      dictionaryLocale: _parse(
+        DictionaryLocale.values,
+        row.dictionaryLocale,
+        defaults.dictionaryLocale,
+      ),
     );
   }
 
@@ -43,5 +57,9 @@ class SettingsRepository {
             dictionaryLocale: Value(settings.dictionaryLocale.name),
           ),
         );
+  }
+
+  static T _parse<T extends Enum>(List<T> values, String name, T fallback) {
+    return values.asNameMap()[name] ?? fallback;
   }
 }

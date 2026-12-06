@@ -34,5 +34,34 @@ void main() {
         TextScaleOption.medium,
       );
     });
+
+    test('setting the current value notifies nobody', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      var notifications = 0;
+      container.listen(settingsProvider, (_, _) => notifications++);
+
+      container.read(settingsProvider.notifier)
+        ..setThemeMode(AppThemeMode.system)
+        ..setTextScale(TextScaleOption.medium)
+        ..setHapticsEnabled(enabled: true)
+        ..setDictionaryLocale(DictionaryLocale.northAmerican)
+        ..resetAll();
+
+      expect(notifications, 0);
+    });
+  });
+
+  group('AppSettings', () {
+    test('compares by value', () {
+      const dark = AppSettings(themeMode: AppThemeMode.dark);
+
+      expect(const AppSettings().copyWith(themeMode: AppThemeMode.dark), dark);
+      expect(
+        const AppSettings().copyWith(themeMode: AppThemeMode.dark).hashCode,
+        dark.hashCode,
+      );
+      expect(dark, isNot(const AppSettings()));
+    });
   });
 }

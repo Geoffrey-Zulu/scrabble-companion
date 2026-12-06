@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/content/tile_set.dart';
@@ -64,10 +66,12 @@ class _TileTrackerSheet extends StatelessWidget {
                   children: [
                     const BlankTile(),
                     const SizedBox(width: 10),
-                    Text(
-                      'Not played yet',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colors.muted,
+                    Expanded(
+                      child: Text(
+                        'Not played yet',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.muted,
+                        ),
                       ),
                     ),
                   ],
@@ -151,38 +155,52 @@ class _CountTile extends StatelessWidget {
     final colors = context.appColors;
     final gone = count == 0;
     final full = count == TileSet.distribution[letter];
+    // Tight line height (the sheet's default text style is 1.5) and a tile
+    // that grows with the text size, so the count never spills onto the
+    // next row. FittedBox is the backstop for extreme text sizes.
+    final double side = math.max(
+      44,
+      MediaQuery.textScalerOf(context).scale(16 + 11) + 10,
+    );
     return Semantics(
       label: '$letter: $count left',
       child: ExcludeSemantics(
         child: Container(
-          width: 44,
-          height: 44,
+          width: side,
+          height: side,
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: gone ? colors.bg : colors.card,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: colors.line),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                letter,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: gone ? colors.faint : colors.ink,
-                  decoration: gone ? TextDecoration.lineThrough : null,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  letter,
+                  style: TextStyle(
+                    fontSize: 16,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
+                    color: gone ? colors.faint : colors.ink,
+                    decoration: gone ? TextDecoration.lineThrough : null,
+                  ),
                 ),
-              ),
-              Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: full ? colors.faint : colors.muted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(height: 2),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1,
+                    color: full ? colors.faint : colors.muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

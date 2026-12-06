@@ -46,7 +46,7 @@ void main() {
 
   testWidgets('player who went out collects the other racks', (tester) async {
     await openSheet(tester);
-    expect(find.text('Finish game'), findsWidgets);
+    expect(find.text('End game'), findsNWidgets(2)); // Title and button.
 
     await tester.tap(chip('Ada'));
     await tester.pump();
@@ -63,7 +63,7 @@ void main() {
     expect(find.text('Ada went out'), findsOneWidget);
     expect(find.text('+12'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Finish game'));
+    await tester.tap(find.widgetWithText(FilledButton, 'End game'));
     await tester.pumpAndSettle();
 
     expect(closed, isTrue);
@@ -80,7 +80,7 @@ void main() {
     await tester.enterText(racks.at(2), 'Z');
     await tester.pump();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Finish game'));
+    await tester.tap(find.widgetWithText(FilledButton, 'End game'));
     await tester.pumpAndSettle();
     expect(result?.adjustments, {2: -10});
   });
@@ -90,11 +90,31 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'QQ');
     await tester.pump();
 
-    await tester.tap(find.text('Skip, finish without changes'));
+    await tester.tap(find.text('Skip, end without rack changes'));
     await tester.pumpAndSettle();
     expect(closed, isTrue);
     expect(result, isNotNull);
     expect(result!.adjustments, isEmpty);
+  });
+
+  testWidgets('taps on labels and whitespace keep the typed racks', (
+    tester,
+  ) async {
+    await openSheet(tester);
+    await tester.enterText(find.byType(TextField).first, 'QZ');
+    await tester.pump();
+
+    await tester.tap(find.text('TILES LEFT ON RACKS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Type the letters, ? for a blank.'));
+    await tester.pumpAndSettle();
+    final title = tester.getRect(find.text('End game').first);
+    await tester.tapAt(Offset(title.right + 40, title.center.dy));
+    await tester.pumpAndSettle();
+
+    expect(closed, isFalse);
+    expect(find.text('QZ'), findsOneWidget);
+    expect(find.text('-20'), findsOneWidget);
   });
 
   testWidgets('dismissing the sheet cancels ending the game', (tester) async {
@@ -134,6 +154,6 @@ void main() {
       await tester.pumpAndSettle();
     });
     expect(overflowed, isFalse);
-    expect(find.text('Skip, finish without changes'), findsOneWidget);
+    expect(find.text('Skip, end without rack changes'), findsOneWidget);
   });
 }

@@ -43,7 +43,24 @@ class NoAdsGateway implements AdsGateway {
   Future<void> initializeSdk() async {}
 }
 
+/// Ad request settings applied before the SDK starts: family-friendly
+/// content only (PG and below) and test ads for the owner's devices.
+RequestConfiguration adRequestConfiguration({List<String>? testDeviceIds}) {
+  final devices = testDeviceIds ?? AdIds.testDeviceIds;
+  return RequestConfiguration(
+    maxAdContentRating: MaxAdContentRating.pg,
+    testDeviceIds: devices.isEmpty ? null : devices,
+  );
+}
+
 class GoogleAdsGateway implements AdsGateway {
+  /// [mobileAds] is for tests; the app uses [MobileAds.instance].
+  GoogleAdsGateway({this._mobileAds});
+
+  final MobileAds? _mobileAds;
+
+  MobileAds get _ads => _mobileAds ?? MobileAds.instance;
+
   @override
   Future<void> requestConsent() {
     final done = Completer<void>();
@@ -100,7 +117,11 @@ class GoogleAdsGateway implements AdsGateway {
   }
 
   @override
-  Future<void> initializeSdk() => MobileAds.instance.initialize();
+  Future<void> initializeSdk() async {
+    // Must precede initialize() so the very first ad request honours it.
+    await _ads.updateRequestConfiguration(adRequestConfiguration());
+    await _ads.initialize();
+  }
 }
 
 /// Ads run on Android only for now; iOS has no AdMob app registered yet.

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:scrabble_companion/app/app.dart';
 import 'package:scrabble_companion/core/ads/ads_controller.dart';
 import 'package:scrabble_companion/core/design/design.dart';
 import 'package:scrabble_companion/core/services/haptics_service.dart';
@@ -41,6 +43,9 @@ Future<void> pumpSizedApp(
   double textScale = 1,
   List<Override> overrides = const [],
   GameNotifier Function()? createGameNotifier,
+
+  /// Simulated keyboard (or other) insets, seen by every route.
+  EdgeInsets viewInsets = EdgeInsets.zero,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() async {
@@ -57,6 +62,7 @@ Future<void> pumpSizedApp(
         data: MediaQueryData(
           size: size,
           textScaler: TextScaler.linear(textScale),
+          viewInsets: viewInsets,
         ),
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -89,4 +95,59 @@ Future<bool> captureOverflows(
     FlutterError.onError = previous;
   }
   return overflowed;
+}
+
+/// Pumps the real app (router, shell, splash) and waits past the splash.
+Future<void> pumpShell(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  List<Override> overrides = const [],
+  GameNotifier Function()? createGameNotifier,
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() async {
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        ...testServiceOverrides(createGameNotifier: createGameNotifier),
+        ...overrides,
+      ],
+      child: const ScrabbleApp(),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 1200));
+  await tester.pump();
+}
+
+/// Counts `SystemNavigator.pop` calls: what Android back does when nothing in
+/// the app handles it (the app closes).
+class SystemNavigatorSpy {
+  int pops = 0;
+
+  bool get exitedApp => pops > 0;
+}
+
+SystemNavigatorSpy spyOnSystemNavigator(WidgetTester tester) {
+  final spy = SystemNavigatorSpy();
+  final messenger = tester.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') {
+        spy.pops++;
+      }
+      return null;
+    });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return spy;
+}
+
+/// Android back button.
+Future<void> pressBack(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
 }

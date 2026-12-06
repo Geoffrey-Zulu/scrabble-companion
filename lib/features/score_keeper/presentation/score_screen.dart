@@ -27,10 +27,15 @@ class ScoreScreen extends ConsumerWidget {
         backgroundColor: colors.bg,
         body: const Center(child: CircularProgressIndicator()),
       ),
-      error: (error, _) => Scaffold(
-        backgroundColor: colors.bg,
-        body: Center(child: Text('Could not load game.\n$error')),
-      ),
+      error: (error, _) {
+        debugPrint('Score screen could not load the game: $error');
+        return _LoadError(
+          onHome: () {
+            ref.read(hapticsServiceProvider).selection();
+            context.go('/home');
+          },
+        );
+      },
       data: (game) {
         if (game == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -102,7 +107,7 @@ class _ScoreBody extends ConsumerWidget {
       initialTileMarks: turn.tileMarks,
       blanksAvailable: blanksAvailable,
       submitLabel: 'Save',
-      titleOverride: 'Edit ${turn.playerName}',
+      titleOverride: "Edit ${turn.playerName}'s turn",
     );
     if (result == null || turn.dbId == null) {
       return;
@@ -139,9 +144,7 @@ class _ScoreBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
-    final columns = game.players.length <= 2
-        ? 2
-        : (game.players.length <= 4 ? 2 : 3);
+    final columns = game.players.length <= 4 ? 2 : 3;
     final tracker = TileTracker.fromGame(game);
 
     return Scaffold(
@@ -184,28 +187,22 @@ class _ScoreBody extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 children: [
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: game.players.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: columns == 3 ? 0.85 : 1.05,
-                    ),
-                    itemBuilder: (context, index) {
-                      final player = game.players[index];
-                      final isLeader =
-                          player.seatIndex == game.leaderSeat &&
-                          game.players.any((p) => p.score > 0);
-                      return _PlayerTile(
-                        player: player,
-                        isLeader: isLeader,
-                        onAdd: () => _addFor(context, ref, player),
-                        ref: ref,
-                      );
-                    },
+                  _PlayerGrid(
+                    columns: columns,
+                    // Keeps the familiar near-square tiles at normal text
+                    // sizes; tiles grow past this when their content needs it.
+                    aspectRatio: columns == 3 ? 0.85 : 1.05,
+                    children: [
+                      for (final player in game.players)
+                        _PlayerTile(
+                          player: player,
+                          isLeader:
+                              player.seatIndex == game.leaderSeat &&
+                              game.players.any((p) => p.score > 0),
+                          onAdd: () => _addFor(context, ref, player),
+                          ref: ref,
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   _TilesCard(
@@ -291,7 +288,7 @@ class _ScoreBody extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: ScSecondaryButton(
-                label: 'End Game',
+                label: 'End game',
                 expanded: true,
                 onPressed: () => _end(context, ref),
               ),
@@ -387,8 +384,110 @@ class _TilesCard extends StatelessWidget {
                   style: textTheme.bodyMedium?.copyWith(color: colors.muted),
                 ),
               ),
-              Icon(Icons.chevron_right, color: colors.faint, size: 20),
+              Icon(Icons.chevron_right, color: colors.faintIcon, size: 20),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Player tiles in rows of [columns]. Each row is as tall as its tallest
+/// tile's content (at least `width / aspectRatio`), so large text sizes or
+/// five or six players grow the tiles instead of overflowing them.
+class _PlayerGrid extends StatelessWidget {
+  const _PlayerGrid({
+    required this.columns,
+    required this.aspectRatio,
+    required this.children,
+  });
+
+  final int columns;
+  final double aspectRatio;
+  final List<Widget> children;
+
+  static const _gap = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth =
+            (constraints.maxWidth - _gap * (columns - 1)) / columns;
+        final minHeight = tileWidth / aspectRatio;
+        return Column(
+          children: [
+            for (var start = 0; start < children.length; start += columns) ...[
+              if (start > 0) const SizedBox(height: _gap),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = start; i < start + columns; i++) ...[
+                      if (i > start) const SizedBox(width: _gap),
+                      Expanded(
+                        child: i < children.length
+                            ? ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: minHeight,
+                                ),
+                                child: children[i],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Shown when the game can't be read; always offers a way back home.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onHome});
+
+  final VoidCallback onHome;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      backgroundColor: colors.bg,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.pageX),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Couldn’t load this game',
+                  textAlign: TextAlign.center,
+                  style: textTheme.headlineSmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Something went wrong while opening it. Head back home '
+                  'and try again.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(color: colors.muted),
+                ),
+                const SizedBox(height: AppSpacing.card),
+                ScPrimaryButton(
+                  label: 'Back to Home',
+                  expanded: true,
+                  onPressed: onHome,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -443,15 +542,25 @@ class _PlayerTile extends StatelessWidget {
                     Icons.emoji_events_outlined,
                     size: 16,
                     color: colors.accent,
+                    semanticLabel: 'Leader',
                   ),
               ],
             ),
             const Spacer(),
-            Text(
-              '${player.score}',
-              style: textTheme.displaySmall?.copyWith(
-                fontSize: 34,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            const SizedBox(height: 4),
+            // One line, shrunk to fit: three-digit scores in narrow tiles or
+            // at large text sizes must never wrap.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '${player.score}',
+                maxLines: 1,
+                softWrap: false,
+                style: textTheme.displaySmall?.copyWith(
+                  fontSize: 34,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -464,12 +573,19 @@ class _PlayerTile extends StatelessWidget {
                   onAdd();
                 },
                 borderRadius: BorderRadius.circular(12),
-                child: const SizedBox(
-                  height: 36,
-                  child: Center(
-                    child: Text(
-                      'Add',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSpacing.minTouchTarget,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Center(
+                      child: Text(
+                        'Add',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                 ),

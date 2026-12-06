@@ -41,14 +41,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Architecture decisions: feature-first Clean Architecture, Riverpod 3,
   go_router, Drift, dual English dictionaries (NWL2023 + CSW21).
 
+- "Start a new game?" prompt when a game is still in progress (Cancel /
+  Resume game / Start new).
+- Undo for deleting a recent game, plus a "Delete game" screen-reader action.
+- Ties: the official tie-break (higher score before the leftover-rack
+  adjustment), otherwise the Winner screen and recent games show a tie.
+- Dictionary definitions show one line per meaning with its part of speech,
+  and forms such as AAHED show the root's definition ("form of AAH").
+- Android back goes Home from the Score / Winner screens and other tabs
+  instead of closing the app.
+
 ### Changed
 
-- Privacy policy (in-app and hosted) now discloses AdMob advertising.
-- Database schema v2 (turn tile marks + turn kind) with a tested upgrade path
-  from v1, so existing games and settings survive the update.
+- Privacy policy (in-app and hosted) now discloses AdMob advertising, the app
+  set ID and diagnostics, Android backup, and children's privacy.
+- Database schema v2 (turn tile marks + turn kind + game_id indexes) with a
+  tested, re-runnable upgrade path from v1, so existing games and settings
+  survive the update.
+- Word list loads in about a fifth of the time (definitions are parsed on
+  lookup) and starts loading right after the splash.
+- Ads: sheets now cover the banner; the banner reserves its space before it
+  loads (no layout jump) and keeps one ad across tab switches; ad content is
+  capped at PG; owner test devices via `--dart-define=ADMOB_TEST_DEVICE_IDS`.
+- Higher-contrast secondary text, 44 px touch targets, and screen-reader
+  labels / selected states across settings, timer and score keeper.
+- Sentence-case buttons and titles ("Add score", "End game", "Start new game").
+- Removed unused packages (path, path_provider, sqlite3_flutter_libs,
+  mocktail); CI now also builds the Android APK.
 
 ### Fixed
 
+- Tapping blank space in the Add score or End game sheet closed it and lost
+  what had been entered.
+- The timer did not pause in the background while the Score screen was open;
+  changing the duration reset whose turn it was; pausing right at 0:00 left
+  the clock stuck at "0:00 Paused".
+- TalkBack announced the timer every second.
+- Player totals could drift if scores were entered rapidly; finished games
+  can no longer be edited or ended twice.
+- Dictionary: garbled supplemental definitions (e.g. BOUND), suggestions not
+  shortest-first, checks that did nothing while the list was loading, and
+  stale results after switching NWL2023 / CSW21.
+- Recent lookups saved in the same second could appear out of order.
+- Settings could silently stop saving after an unreadable stored value; any
+  settings change restarted the whole-app theme animation.
+- Score grid overflow with 5–6 players or large text; tile tracker and
+  Winner screen button overflow on small phones.
 - Turns saved within the same second could reload out of order, making Undo
   remove the wrong turn.
 - Timer screen bottom overflow on short viewports (scroll + adaptive ring).

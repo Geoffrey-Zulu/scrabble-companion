@@ -9,8 +9,13 @@ import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_notifier.dart';
 
 final soundServiceProvider = Provider<SoundService>((ref) {
-  final settings = ref.watch(settingsProvider);
-  if (settings.soundMode == TimerSoundMode.off) {
+  // Only on/off matters (every mode plays the same clip). Watching the whole
+  // settings object would dispose the player, cutting off a chime, whenever
+  // any unrelated setting changed.
+  final soundOn = ref.watch(
+    settingsProvider.select((s) => s.soundMode != TimerSoundMode.off),
+  );
+  if (!soundOn) {
     return SilentSoundService();
   }
 
@@ -32,7 +37,8 @@ abstract class SoundService {
   /// Continue a paused warning clip without restarting.
   Future<void> resumePlayback();
 
-  /// Hard stop + rewind (reset / new duration / new turn).
+  /// Stop + rewind (reset / new duration / new turn / expiry). The clip stays
+  /// loaded so the next warning starts without re-preparing.
   Future<void> stop();
 
   Future<void> dispose();
@@ -52,6 +58,8 @@ class JustAudioSoundService implements SoundService {
   var _ready = false;
   var _generation = 0;
 
+  /// Loads the clip without activating the audio session, so warming up early
+  /// never ducks other apps' audio. The session is activated just before play.
   @override
   Future<void> warmUp() => _enqueue(_ensureReady);
 
@@ -74,7 +82,6 @@ class JustAudioSoundService implements SoundService {
             AndroidAudioFocusGainType.gainTransientMayDuck,
       ),
     );
-    await session.setActive(true);
     await _player.setAudioSource(AudioSource.asset(assetPath));
     await _player.setVolume(1);
     _ready = true;
@@ -119,11 +126,14 @@ class JustAudioSoundService implements SoundService {
     }
   }
 
+  /// Pause + rewind rather than [AudioPlayer.stop], which releases the
+  /// decoders and would make the next warning wait for a re-prepare.
   @override
   Future<void> stop() async {
     _generation++;
     try {
-      await _player.stop();
+      await _player.pause();
+      await _player.seek(Duration.zero);
     } on Object catch (error, stackTrace) {
       debugPrint('SoundService stop failed: $error\n$stackTrace');
     }
@@ -152,7 +162,8 @@ class JustAudioSoundService implements SoundService {
       if (generation != _generation) {
         return;
       }
-      await _player.stop();
+      // Rewind without releasing the decoders (see [stop]).
+      await _player.pause();
       await _player.seek(Duration.zero);
       if (generation != _generation) {
         return;

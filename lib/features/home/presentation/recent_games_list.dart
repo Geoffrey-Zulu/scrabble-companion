@@ -1,28 +1,20 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../../core/design/design.dart';
+import '../../score_keeper/domain/recent_game_summary.dart';
+import '../../score_keeper/presentation/game_format.dart';
 
-/// Summary row for a finished game on Home.
-class RecentGameSummary {
-  const RecentGameSummary({
-    required this.id,
-    required this.winner,
-    required this.date,
-    required this.durationLabel,
-    required this.score,
-  });
-
-  final String id;
-  final String winner;
-  final String date;
-  final String durationLabel;
-  final int score;
-}
+// Kept so existing `recent_games_list.dart` imports of RecentGameSummary
+// (e.g. test helpers) still compile; the model lives in score_keeper/domain.
+export '../../score_keeper/domain/recent_game_summary.dart'
+    show RecentGameSummary;
 
 /// Viewport that shows up to [visibleCount] recent games; scroll for the rest.
-/// Swipe a row right to reveal delete and remove it.
+/// Swipe a row right to reveal delete and remove it. Screen reader users get a
+/// "Delete game" custom action on each row instead of the gesture.
 class RecentGamesList extends StatefulWidget {
   const RecentGamesList({
     required this.games,
@@ -90,7 +82,7 @@ class _RecentGamesListState extends State<RecentGamesList> {
                 height: 56,
                 child: Icon(
                   Icons.ssid_chart_outlined,
-                  color: colors.faint,
+                  color: colors.faintIcon,
                   size: 26,
                 ),
               ),
@@ -190,6 +182,7 @@ class _SwipeToDeleteRowState extends State<_SwipeToDeleteRow> {
   var _dragging = false;
 
   static const _maxReveal = RecentGamesList.deleteReveal;
+  static const _deleteAction = CustomSemanticsAction(label: 'Delete game');
 
   void _onDragStart(DragStartDetails details) {
     _dragging = true;
@@ -227,55 +220,70 @@ class _SwipeToDeleteRowState extends State<_SwipeToDeleteRow> {
     final colors = context.appColors;
     final open = _dx >= _maxReveal * 0.9;
 
-    return SizedBox(
-      height: RecentGamesList.rowExtent,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Material(
-                color: colors.invalid,
-                child: InkWell(
-                  onTap: open ? widget.onDeleted : null,
-                  child: SizedBox(
-                    width: _maxReveal,
-                    height: RecentGamesList.rowExtent,
-                    child: Icon(
-                      Icons.delete_outline_rounded,
-                      color: colors.onAccent,
-                      size: 22,
+    return Semantics(
+      container: true,
+      customSemanticsActions: {_deleteAction: widget.onDeleted},
+      child: SizedBox(
+        height: RecentGamesList.rowExtent,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                // Hidden behind the row until revealed, so keep it out of the
+                // semantics tree until then; the row's custom action covers
+                // deletion for screen readers.
+                child: ExcludeSemantics(
+                  excluding: !open,
+                  child: Semantics(
+                    container: true,
+                    button: true,
+                    label: 'Delete game',
+                    child: Material(
+                      color: colors.invalid,
+                      child: InkWell(
+                        onTap: open ? widget.onDeleted : null,
+                        child: SizedBox(
+                          width: _maxReveal,
+                          height: RecentGamesList.rowExtent,
+                          child: Icon(
+                            Icons.delete_outline_rounded,
+                            color: colors.onAccent,
+                            size: 22,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          AnimatedContainer(
-            duration: _dragging
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            transform: Matrix4.translationValues(_dx, 0, 0),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: _onDragStart,
-              onHorizontalDragUpdate: _onDragUpdate,
-              onHorizontalDragEnd: _onDragEnd,
-              onTap: () {
-                if (_dx > 0) {
-                  _close();
-                  return;
-                }
-                widget.onTap?.call();
-              },
-              child: RecentGameRow(
-                game: widget.game,
-                showDivider: widget.showDivider,
+            AnimatedContainer(
+              duration: _dragging
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              transform: Matrix4.translationValues(_dx, 0, 0),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: _onDragStart,
+                onHorizontalDragUpdate: _onDragUpdate,
+                onHorizontalDragEnd: _onDragEnd,
+                onTap: () {
+                  if (_dx > 0) {
+                    _close();
+                    return;
+                  }
+                  widget.onTap?.call();
+                },
+                child: RecentGameRow(
+                  game: widget.game,
+                  showDivider: widget.showDivider,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -310,14 +318,16 @@ class RecentGameRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    game.winner,
+                    GameFormat.recentTitle(game),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${game.date} · ${game.durationLabel}',
+                    GameFormat.recentSubtitle(game),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall?.copyWith(color: colors.muted),
                   ),
                 ],

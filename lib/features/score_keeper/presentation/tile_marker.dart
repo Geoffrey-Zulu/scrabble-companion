@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/content/tile_set.dart';
@@ -42,62 +44,85 @@ class TileMarker extends StatelessWidget {
     final blankModeDisabled =
         blanksLeft <= 0 && !marks.contains(TileMark.blank);
 
-    // Swallow near-miss taps: the sheet closes on taps in empty space, and
-    // losing a half-entered turn to a slightly missed tile is painful.
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {},
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Tap a letter to mark it',
-                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Tap a letter to mark it',
+                style: textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
-              _ModeChip(
-                label: 'Blank',
-                selected: mode == TileMark.blank,
-                onTap: () => onModeChanged(TileMark.blank),
-              ),
-              const SizedBox(width: 6),
-              _ModeChip(
-                label: 'On board',
-                selected: mode == TileMark.onBoard,
-                onTap: () => onModeChanged(TileMark.onBoard),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            alignment: WrapAlignment.center,
-            children: [
-              for (var i = 0; i < word.length; i++)
-                _LetterTile(
-                  letter: word[i],
-                  mark: marks[i],
-                  enabled: _canToggle(i),
-                  onTap: () => onToggle(i),
-                ),
-            ],
-          ),
-          if (mode == TileMark.blank && blankModeDisabled) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Both blanks are already on the board.',
-              textAlign: TextAlign.center,
-              style: textTheme.bodySmall?.copyWith(color: colors.faint),
+            ),
+            _ModeChip(
+              label: 'Blank',
+              selected: mode == TileMark.blank,
+              onTap: () => onModeChanged(TileMark.blank),
+            ),
+            const SizedBox(width: 6),
+            _ModeChip(
+              label: 'On board',
+              selected: mode == TileMark.onBoard,
+              onTap: () => onModeChanged(TileMark.onBoard),
             ),
           ],
+        ),
+        const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final hitWidth = letterHitWidth(
+              letters: word.length,
+              maxWidth: constraints.maxWidth,
+            );
+            return Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                for (var i = 0; i < word.length; i++)
+                  _LetterTile(
+                    letter: word[i],
+                    mark: marks[i],
+                    enabled: _canToggle(i),
+                    hitWidth: hitWidth,
+                    onTap: () => onToggle(i),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (mode == TileMark.blank && blankModeDisabled) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Both blanks are already on the board.',
+            textAlign: TextAlign.center,
+            style: textTheme.bodySmall?.copyWith(color: colors.faint),
+          ),
         ],
-      ),
+      ],
     );
   }
+}
+
+/// Narrowest letter hit box: a 34 px tile plus a 4 px gap, so a 15-letter
+/// word still fits two rows on a 360 px phone.
+const double _compactLetterHitWidth = 38;
+
+/// Width of each letter's hit box. Boxes sit edge to edge (no dead gaps) and
+/// are as wide as the rows allow, up to [AppSpacing.minTouchTarget]: short
+/// words get full 44 px targets, long words keep the same number of rows they
+/// would need at the compact width.
+@visibleForTesting
+double letterHitWidth({required int letters, required double maxWidth}) {
+  if (letters <= 0 || !maxWidth.isFinite) {
+    return AppSpacing.minTouchTarget;
+  }
+  final perRow = math.max(1, (maxWidth / _compactLetterHitWidth).floor());
+  final rows = (letters / perRow).ceil();
+  final balancedPerRow = (letters / rows).ceil();
+  return math.min(
+    AppSpacing.minTouchTarget,
+    math.max(_compactLetterHitWidth, maxWidth / balancedPerRow),
+  );
 }
 
 class _ModeChip extends StatelessWidget {
@@ -124,15 +149,20 @@ class _ModeChip extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32),
+            constraints: const BoxConstraints(
+              minHeight: AppSpacing.minTouchTarget,
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: selected ? colors.accent : colors.muted,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? colors.accent : colors.muted,
+                  ),
                 ),
               ),
             ),
@@ -148,12 +178,16 @@ class _LetterTile extends StatelessWidget {
     required this.letter,
     required this.mark,
     required this.enabled,
+    required this.hitWidth,
     required this.onTap,
   });
 
   final String letter;
   final TileMark mark;
   final bool enabled;
+
+  /// Width of the tappable box; the drawn tile sits centred inside it.
+  final double hitWidth;
   final VoidCallback onTap;
 
   @override
@@ -182,47 +216,63 @@ class _LetterTile extends StatelessWidget {
         'already on board',
       ),
     };
+    // The whole hit box is tappable, not just the drawn tile, so a slightly
+    // missed tap still lands.
+    final tileWidth = (hitWidth - 6).clamp(34.0, 38.0);
     return Semantics(
       button: true,
       enabled: enabled,
       label: '$letter, $caption',
       onTap: enabled ? onTap : null,
       excludeSemantics: true,
-      child: Material(
-        color: background,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          // Disabled tiles still absorb the tap (see TileMarker).
-          onTap: enabled ? onTap : () {},
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            width: 34,
-            height: 38,
-            decoration: BoxDecoration(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: hitWidth,
+          height: AppSpacing.minTouchTarget,
+          child: Center(
+            child: Material(
+              color: background,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: border,
-                width: mark == TileMark.blank ? 1.5 : 1,
-              ),
-            ),
-            child: Stack(
-              children: [
-                Center(
-                  child: Text(
-                    letter,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
+              child: InkWell(
+                onTap: enabled ? onTap : null,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: tileWidth,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: border,
+                      width: mark == TileMark.blank ? 1.5 : 1,
                     ),
                   ),
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: Text(
+                          letter,
+                          style: TextStyle(
+                            fontSize: 18,
+                            height: 1,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 3,
+                        bottom: 2,
+                        child: Text(
+                          value,
+                          style: TextStyle(fontSize: 9, height: 1, color: ink),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Positioned(
-                  right: 3,
-                  bottom: 1,
-                  child: Text(value, style: TextStyle(fontSize: 9, color: ink)),
-                ),
-              ],
+              ),
             ),
           ),
         ),

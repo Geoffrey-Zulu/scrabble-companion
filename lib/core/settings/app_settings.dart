@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// User-facing preferences. Persisted via Drift ([SettingsRepository]).
 enum AppThemeMode { light, dark, system }
 
@@ -16,6 +18,7 @@ enum TimerSoundMode { off, soundA, soundB }
 
 enum DictionaryLocale { northAmerican, british }
 
+@immutable
 class AppSettings {
   const AppSettings({
     this.themeMode = AppThemeMode.system,
@@ -54,4 +57,29 @@ class AppSettings {
       dictionaryLocale: dictionaryLocale ?? this.dictionaryLocale,
     );
   }
+
+  // Value equality lets Riverpod skip no-op updates (re-tapping the selected
+  // chip) instead of rebuilding listeners and re-saving.
+  @override
+  bool operator ==(Object other) {
+    return other is AppSettings &&
+        other.themeMode == themeMode &&
+        other.textScale == textScale &&
+        other.warnAtSeconds == warnAtSeconds &&
+        other.soundMode == soundMode &&
+        other.soundVolume == soundVolume &&
+        other.hapticsEnabled == hapticsEnabled &&
+        other.dictionaryLocale == dictionaryLocale;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    themeMode,
+    textScale,
+    warnAtSeconds,
+    soundMode,
+    soundVolume,
+    hapticsEnabled,
+    dictionaryLocale,
+  );
 }

@@ -32,7 +32,7 @@ Future<ScoreEntry?> showAddScoreSheet({
   String? initialWord,
   String? initialTileMarks,
   int blanksAvailable = 2,
-  String submitLabel = 'Add Score',
+  String submitLabel = 'Add score',
   String? titleOverride,
 }) {
   return showScBottomSheet(
@@ -163,15 +163,6 @@ class _AddScoreSheetState extends ConsumerState<_AddScoreSheet> {
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
-  /// Keyboard open → collapse it. Otherwise dismiss the sheet.
-  void _tapEmpty() {
-    if (MediaQuery.viewInsetsOf(context).bottom > 0) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      return;
-    }
-    Navigator.of(context).maybePop();
-  }
-
   void _setSign({required bool negative}) {
     _dismissKeyboard();
     ref.read(hapticsServiceProvider).selection();
@@ -263,110 +254,104 @@ class _AddScoreSheetState extends ConsumerState<_AddScoreSheet> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: _tapEmpty,
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _displayPoints,
+                    textAlign: TextAlign.center,
+                    style: textTheme.displayMedium?.copyWith(
+                      fontSize: 56,
+                      fontWeight: FontWeight.w300,
+                      color: _negative && _magnitude > 0
+                          ? colors.invalid
+                          : colors.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SignChip(
+                          label: '+ Add',
+                          selected: !_negative,
+                          onTap: () => _setSign(negative: false),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _SignChip(
+                          label: '− Subtract',
+                          selected: _negative,
+                          onTap: () => _setSign(negative: true),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _word,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                      LengthLimitingTextInputFormatter(15),
+                      _UpperCaseFormatter(),
+                    ],
+                    decoration: InputDecoration(
+                      hintText: 'Optional word',
+                      filled: true,
+                      fillColor: colors.field,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                      suffixIcon: IconButton(
+                        tooltip: 'Check word',
+                        onPressed: lexiconReady && _word.text.trim().isNotEmpty
+                            ? _checkWord
+                            : null,
+                        icon: Icon(
+                          Icons.spellcheck_rounded,
+                          color: _wordValid == null
+                              ? colors.muted
+                              : (_wordValid! ? colors.valid : colors.invalid),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_wordValid != null) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      _displayPoints,
-                      textAlign: TextAlign.center,
-                      style: textTheme.displayMedium?.copyWith(
-                        fontSize: 56,
-                        fontWeight: FontWeight.w300,
-                        color: _negative && _magnitude > 0
-                            ? colors.invalid
-                            : colors.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                      _wordValid!
+                          ? '${_word.text.trim().toUpperCase()} is valid'
+                          : '${_word.text.trim().toUpperCase()} is not valid',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: _wordValid! ? colors.valid : colors.invalid,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _SignChip(
-                            label: '+ Add',
-                            selected: !_negative,
-                            onTap: () => _setSign(negative: false),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SignChip(
-                            label: '− Subtract',
-                            selected: _negative,
-                            onTap: () => _setSign(negative: true),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _word,
-                      textCapitalization: TextCapitalization.characters,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                        LengthLimitingTextInputFormatter(15),
-                        _UpperCaseFormatter(),
-                      ],
-                      decoration: InputDecoration(
-                        hintText: 'Optional word',
-                        filled: true,
-                        fillColor: colors.field,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        suffixIcon: IconButton(
-                          tooltip: 'Check word',
-                          onPressed:
-                              lexiconReady && _word.text.trim().isNotEmpty
-                              ? _checkWord
-                              : null,
-                          icon: Icon(
-                            Icons.spellcheck_rounded,
-                            color: _wordValid == null
-                                ? colors.muted
-                                : (_wordValid! ? colors.valid : colors.invalid),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_wordValid != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _wordValid!
-                            ? '${_word.text.trim().toUpperCase()} is valid'
-                            : '${_word.text.trim().toUpperCase()} is not valid',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: _wordValid! ? colors.valid : colors.invalid,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    if (_markedWord.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      TileMarker(
-                        word: _markedWord,
-                        marks: _marks,
-                        mode: _markMode,
-                        blanksLeft: widget.blanksAvailable - _blanksMarked,
-                        onModeChanged: (mode) {
-                          ref.read(hapticsServiceProvider).selection();
-                          setState(() => _markMode = mode);
-                        },
-                        onToggle: _toggleMark,
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    _Keypad(onKey: _tapKey),
-                    const SizedBox(height: 8),
                   ],
-                ),
+                  if (_markedWord.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    TileMarker(
+                      word: _markedWord,
+                      marks: _marks,
+                      mode: _markMode,
+                      blanksLeft: widget.blanksAvailable - _blanksMarked,
+                      onModeChanged: (mode) {
+                        ref.read(hapticsServiceProvider).selection();
+                        setState(() => _markMode = mode);
+                      },
+                      onToggle: _toggleMark,
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  _Keypad(onKey: _tapKey),
+                  const SizedBox(height: 8),
+                ],
               ),
             ),
           ),
@@ -401,8 +386,10 @@ class _SignChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          height: 40,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppSpacing.minTouchTarget,
+          ),
           child: Center(
             child: Text(
               label,

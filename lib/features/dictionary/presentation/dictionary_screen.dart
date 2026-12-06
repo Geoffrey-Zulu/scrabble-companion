@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/design.dart';
 import '../../../core/providers.dart';
 import '../../../core/services/haptics_service.dart';
-import '../../../core/settings/settings_notifier.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/widgets/sc_search_field.dart';
+import '../../../core/widgets/toast_controller.dart';
+import '../../../data/dictionary/word_list_parser.dart';
 import '../application/dictionary_controller.dart';
 
 class DictionaryScreen extends ConsumerStatefulWidget {
@@ -29,6 +31,14 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _copyWord(String word) async {
+    await Clipboard.setData(ClipboardData(text: word));
+    if (!mounted) {
+      return;
+    }
+    ref.read(toastProvider.notifier).show('Copied $word');
   }
 
   @override
@@ -96,10 +106,10 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
                   ),
                 ),
                 data: (lexicon) {
-                  final locale = ref.watch(
-                    settingsProvider.select((s) => s.dictionaryLocale),
-                  );
-                  final label = locale.name == 'british' ? 'CSW21' : 'NWL2023';
+                  // Label the list actually loaded, not the pending setting.
+                  final label = lexicon.locale == DictionaryLocale.british
+                      ? 'CSW21'
+                      : 'NWL2023';
                   return Text(
                     '${lexicon.wordCount} words · $label',
                     style: textTheme.bodySmall?.copyWith(color: colors.faint),
@@ -126,6 +136,7 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
                   result: ui.result!,
                   isFavorite: ui.favorites.contains(ui.result!.word),
                   onFavorite: notifier.toggleFavorite,
+                  onCopy: () => _copyWord(ui.result!.word),
                 ),
               ],
               if (showEmpty) ...[
@@ -159,17 +170,20 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: recent.valid
-                                  ? colors.valid
-                                  : colors.invalid,
-                              shape: BoxShape.circle,
+                          Semantics(
+                            label: recent.valid ? 'Valid' : 'Not valid',
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: recent.valid
+                                    ? colors.valid
+                                    : colors.invalid,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                           ),
-                          Icon(Icons.chevron_right, color: colors.faint),
+                          Icon(Icons.chevron_right, color: colors.faintIcon),
                         ],
                       ),
                       onTap: () => notifier.check(recent.word),
@@ -210,7 +224,7 @@ class _SuggestionTile extends StatelessWidget {
             Icon(
               Icons.search,
               size: 17,
-              color: accent ? colors.accent : colors.faint,
+              color: accent ? colors.accent : colors.faintIcon,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -241,17 +255,23 @@ class _ResultCard extends StatelessWidget {
     required this.result,
     required this.isFavorite,
     required this.onFavorite,
+    required this.onCopy,
   });
 
   final WordLookupResult result;
   final bool isFavorite;
   final VoidCallback onFavorite;
+  final VoidCallback onCopy;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final valid = result.valid;
+    final senses = [
+      for (final sense in result.senses)
+        if (sense.hasDefinition || sense.formLabel.isNotEmpty) sense,
+    ];
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -310,15 +330,8 @@ class _ResultCard extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'Copy word',
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: result.word));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(const SnackBar(content: Text('Copied')));
-                    }
-                  },
-                  icon: Icon(Icons.ios_share_outlined, color: colors.muted),
+                  onPressed: onCopy,
+                  icon: Icon(Icons.content_copy_outlined, color: colors.muted),
                 ),
               ],
             ),
@@ -327,13 +340,12 @@ class _ResultCard extends StatelessWidget {
             if (valid) ...[
               const SizedBox(height: 2),
               Text(
-                '${result.points} points'
-                '${result.partOfSpeech.isNotEmpty ? ' · ${result.partOfSpeech}' : ''}',
+                '${result.points} points',
                 style: textTheme.bodyMedium?.copyWith(color: colors.muted),
               ),
-              if (result.definition.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(result.definition, style: textTheme.bodyLarge),
+              for (final (index, sense) in senses.indexed) ...[
+                SizedBox(height: index == 0 ? 16 : 12),
+                _SenseText(sense: sense),
               ],
             ] else ...[
               const SizedBox(height: 12),
@@ -345,6 +357,59 @@ class _ResultCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One meaning: its part of speech, then the definition. Inflected forms get
+/// a muted "form of ROOT" line above.
+class _SenseText extends StatelessWidget {
+  const _SenseText({required this.sense});
+
+  static const _partOfSpeechLabels = {
+    'n': 'noun',
+    'v': 'verb',
+    'adj': 'adjective',
+    'adv': 'adverb',
+    'interj': 'interjection',
+    'prep': 'preposition',
+    'conj': 'conjunction',
+    'pron': 'pronoun',
+    'article': 'article',
+  };
+
+  final WordSense sense;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    final pos = _partOfSpeechLabels[sense.partOfSpeech] ?? sense.partOfSpeech;
+    final note = sense.hasDefinition ? sense.formLabel : '';
+    final body = sense.hasDefinition ? sense.definition : sense.formLabel;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (note.isNotEmpty)
+          Text(note, style: textTheme.bodySmall?.copyWith(color: colors.muted)),
+        Text.rich(
+          TextSpan(
+            children: [
+              if (pos.isNotEmpty)
+                TextSpan(
+                  text: '$pos  ',
+                  style: TextStyle(
+                    color: colors.muted,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              TextSpan(text: body),
+            ],
+          ),
+          style: textTheme.bodyLarge,
+        ),
+      ],
     );
   }
 }

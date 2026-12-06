@@ -84,33 +84,43 @@ Root
 ## Dictionary boundary
 
 ```
-DictionaryRepository (interface)
-        ▲
+assets/dictionaries/*.txt
+        │  LexiconLoader: rootBundle + compute() parse, cached in memory
+        ▼
+lexiconProvider (FutureProvider, keyed by settings.dictionaryLocale)
         │
-AssetLexiconRepository  ── parses assets, caches via Drift
+        ▼
+DictionaryController / AddScoreSheet
 ```
 
-UI talks only to Riverpod providers that call the repository.
+Word lists are never copied into Drift. Drift only stores recent lookups and
+favourites (`LookupHistoryRepository`, `FavoritesRepository`). The app starts
+loading the lexicon in the background once the splash finishes.
 
 ## Persistence boundary
 
 ```
 SettingsRepository
 GameRepository
+LookupHistoryRepository
 FavoritesRepository
 ```
 
 All backed by one Drift database. Schema changes go through numbered
 migrations; never silent `onCreate` resets in production builds.
 
+Settings load once at startup (`settingsBootstrapProvider`), and
+`settingsPersistenceProvider` saves each later change. A failed load keeps
+the defaults and saving carries on.
+
 ## Cross-cutting services
 
 | Service | Responsibility |
 | --- | --- |
-| `Clock` | Injectable time for tests |
-| `HapticsService` | Respects user toggle |
-| `SoundService` | Off / A / B + volume |
-| `Analytics` | No-op stub in v1 |
+| `HapticsService` | Haptic feedback; respects the user toggle |
+| `SoundService` | Timer warning clip; silent when sound is off |
+| `timerWakeLockProvider` | Keeps the screen on while the timer runs |
+| `AdsController` | Consent (UMP) and the AdMob SDK, behind `AdsGateway` |
 
 ## Testing seams
 
