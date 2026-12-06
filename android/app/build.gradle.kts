@@ -60,6 +60,14 @@ kotlin {
     }
 }
 
+dependencies {
+    // Google Mobile Ads pulls in WorkManager 2.7.0 / Room 2.2.5, whose shrinker
+    // rules predate R8 full mode: release builds crashed at startup with
+    // "Failed to create an instance of androidx.work.impl.WorkDatabase".
+    // See also proguard-rules.pro.
+    implementation("androidx.work:work-runtime:2.10.5")
+}
+
 flutter {
     source = "../.."
 }

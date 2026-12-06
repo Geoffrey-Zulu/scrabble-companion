@@ -71,6 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Release builds crashed at launch: the ads SDK's WorkManager 2.7.0 / Room
+  2.2.5 shrinker rules let R8 strip the database constructor. WorkManager is
+  now pinned to 2.10.5 with a Room keep rule (build 0.3.0+4).
 - Tapping blank space in the Add score or End game sheet closed it and lost
   what had been entered.
 - The timer did not pause in the background while the Score screen was open;

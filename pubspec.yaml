@@ -1,7 +1,7 @@
 name: scrabble_companion
 description: Offline-first Scrabble companion - timer, word checker, and score keeper.
 publish_to: 'none'
-version: 0.3.0+3
+version: 0.3.0+4
 
 environment:
   sdk: ^3.12.2
