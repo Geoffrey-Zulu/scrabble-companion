@@ -11,7 +11,9 @@
 | `dictionaries/ospd-defs.txt` | Supplemental OSPD definitions |
 | `dictionaries/NOTICE` | Third-party dictionary licensing |
 | `store/playstore-icon.png` | Google Play listing master (512×512) |
-| `store/app-store-icon-1024.png` | App Store marketing master (1024×1024) |
+| `store/app-store-icon-1024.png` | Rounded icon master (1024×1024, transparent corners; not for Apple) |
+| `store/ios/app-store-icon-1024.png` | Opaque, full-bleed iOS icon (from `scripts/make_ios_icons.py`) |
+| `store/ios/screenshots/` | App Store screenshots: see `docs/ios/app-store-listing.md` |
 
 ## Launcher icons (installed into native projects)
 

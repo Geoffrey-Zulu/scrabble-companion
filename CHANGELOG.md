@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### iOS (in progress on `feature/ios`)
+
+- Ads on iPhone: per-platform banner units (Google's sample unit in debug;
+  release builds stay ad-free until the iOS unit is set), the App Tracking
+  Transparency prompt text, Google's SKAdNetwork IDs and the export
+  compliance flag in `Info.plist`.
+- iPhone-only build; opaque full-bleed app icons (`scripts/make_ios_icons.py`).
+- App Store screenshots and the tool that renders them
+  (`tool/store_screenshots/`).
+- iPhone haptics use taps only, never the long system vibration.
+- Debug-only `ADMOB_DEBUG_GEOGRAPHY` switch to test the consent form from
+  anywhere.
+- Privacy policy covers iPhone (IDFA, tracking prompt, iCloud Backup).
+- iOS build, test and App Store guide in `docs/ios/`, plus
+  `scripts/ios_release.sh`.
+- Fixed: the timer's duration picker now uses the app's font.
+
 ### Added
 
 - Blank tile tracker: mark which letters of a word were blanks (or already on

@@ -58,7 +58,18 @@ Never commit `key.properties`, `*.jks`, or `*.keystore`.
 
 ### iOS
 
-- Archive via Xcode / CI with distribution cert
+Mac only. Full steps, signing and testing: [`ios/README.md`](ios/README.md).
+
+```bash
+source ~/.config/scrabble-companion/ios.env   # APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID
+BUILD_NUMBER=<new number> scripts/ios_release.sh
+```
+
+The script runs the checks, archives, signs with the App Store Connect API
+key and uploads to TestFlight. Run [`ios/test-plan.md`](ios/test-plan.md)
+section E on that build before submitting it.
+
+Never commit `*.p8`, `*.p12`, `*.cer` or provisioning profiles.
 
 
 ## Hotfix
