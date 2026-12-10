@@ -8,22 +8,22 @@ abstract final class PrivacyPolicy {
     PrivacySection(
       title: 'Offline first',
       body:
-          'Scrabble Companion works fully without an internet connection. Your games, scores, word lookups, and settings are stored only on your device (and in your device backup, if you have Android backup turned on). They are never sent to us.',
+          'Scrabble Companion works fully without an internet connection. Your games, scores, word lookups, and settings are stored only on your device (and in your device backup, if you have Android backup or iCloud Backup turned on). They are never sent to us.',
     ),
     PrivacySection(
       title: 'Local data storage',
       body:
-          'All game history and personal preferences are stored locally on your device. If Android backup is turned on, Android may copy this data to your own Google account backup so it can be restored on a new device. We cannot access this data on your device or in your backup.',
+          'All game history and personal preferences are stored locally on your device. If Android backup or iCloud Backup is turned on, your phone may copy this data to your own Google or iCloud account backup so it can be restored on a new device. We cannot access this data on your device or in your backup.',
     ),
     PrivacySection(
       title: 'Advertising',
       body:
-          'The app is free and shows a small banner ad on some screens, served by Google AdMob. When your device is online, Google’s Mobile Ads SDK may collect your device’s advertising ID and app set ID, your IP address (used for approximate location), how you interact with ads, and diagnostic and performance information about the app, in order to show, measure, and improve ads and prevent fraud. Learn how Google uses this data at policies.google.com/technologies/partner-sites.',
+          'The app is free and shows a small banner ad on some screens, served by Google AdMob. When your device is online, Google’s Mobile Ads SDK may collect your device’s advertising ID (on Android, the advertising ID and app set ID; on iPhone, the IDFA only if you allow tracking, and otherwise the IDFV, an identifier limited to apps from the same developer), your IP address (used for approximate location), how you interact with ads, and diagnostic and performance information about the app, in order to show, measure, and improve ads and prevent fraud. Learn how Google uses this data at policies.google.com/technologies/partner-sites.',
     ),
     PrivacySection(
       title: 'Your ad choices',
       body:
-          'If you are in the EEA, UK, or Switzerland, you are asked for consent before personalized ads are shown, and you can change your choice at any time in Settings → Ad privacy choices. On Android you can also reset or delete your advertising ID in your device’s privacy settings.',
+          'If you are in the EEA, UK, or Switzerland, you are asked for consent before personalized ads are shown, and you can change your choice at any time in Settings → Ad privacy choices. On Android you can also reset or delete your advertising ID in your device’s privacy settings. On iPhone the app asks before allowing tracking; you can change that at any time in Settings → Privacy & Security → Tracking.',
     ),
     PrivacySection(
       title: 'Analytics & tracking',

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,7 +29,7 @@ class HapticsService {
       return;
     }
     await HapticFeedback.mediumImpact();
-    await HapticFeedback.vibrate();
+    await _androidBoost();
   }
 
   Future<void> heavy() async {
@@ -36,7 +37,7 @@ class HapticsService {
       return;
     }
     await HapticFeedback.heavyImpact();
-    await HapticFeedback.vibrate();
+    await _androidBoost();
   }
 
   /// Strong double pulse when the turn clock expires (no screen flash).
@@ -47,18 +48,35 @@ class HapticsService {
       return;
     }
     await HapticFeedback.heavyImpact();
-    await HapticFeedback.vibrate();
+    await _androidBoost();
     await Future<void>.delayed(gap);
     if (!_isEnabled()) {
       return;
     }
     await HapticFeedback.heavyImpact();
-    await HapticFeedback.vibrate();
+    await _androidBoost();
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (!_isEnabled()) {
       return;
     }
-    await HapticFeedback.vibrate();
+    // A third beat: a buzz on Android, a last tap on iPhone.
+    if (_isAndroid) {
+      await HapticFeedback.vibrate();
+    } else {
+      await HapticFeedback.heavyImpact();
+    }
+  }
+
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Many Android phones barely feel impact haptics, so a short vibration
+  /// backs them up. iPhone impacts are already crisp, and vibrate() there is
+  /// a long system buzz, so iOS gets the impact alone.
+  Future<void> _androidBoost() async {
+    if (_isAndroid) {
+      await HapticFeedback.vibrate();
+    }
   }
 
   Future<void> selection() async {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -166,6 +167,80 @@ void main() {
       expect(AdIds.parseTestDeviceIds(' A1, ,B2 ,'), ['A1', 'B2']);
       expect(AdIds.parseTestDeviceIds(''), isEmpty);
       expect(AdIds.testDeviceIds, isEmpty);
+    });
+  });
+
+  group('consent debug geography', () {
+    test('is off unless asked for', () {
+      // Tests run in debug mode, so releaseMode defaults to false here.
+      final params = consentRequestParameters(geography: '');
+      expect(params.consentDebugSettings, isNull);
+    });
+
+    test('maps each name to a debug geography in debug builds', () {
+      for (final (name, expected) in [
+        ('eea', DebugGeography.debugGeographyEea),
+        (' EEA ', DebugGeography.debugGeographyEea),
+        ('us-state', DebugGeography.debugGeographyRegulatedUsState),
+        ('other', DebugGeography.debugGeographyOther),
+      ]) {
+        final settings = consentRequestParameters(
+          geography: name,
+          testDeviceIds: ['DEVICE'],
+        ).consentDebugSettings;
+        expect(settings?.debugGeography, expected, reason: name);
+        expect(settings?.testIdentifiers, ['DEVICE']);
+      }
+    });
+
+    test('release builds never fake a geography', () {
+      final params = consentRequestParameters(
+        geography: 'eea',
+        releaseMode: true,
+      );
+      expect(params.consentDebugSettings, isNull);
+    });
+  });
+
+  group('banner unit', () {
+    const sampleAndroid = 'ca-app-pub-3940256099942544/6300978111';
+    const sampleIos = 'ca-app-pub-3940256099942544/2934735716';
+
+    test('debug builds use Google sample units on each platform', () {
+      expect(
+        AdIds.bannerFor(TargetPlatform.android, releaseMode: false),
+        sampleAndroid,
+      );
+      expect(
+        AdIds.bannerFor(TargetPlatform.iOS, releaseMode: false),
+        sampleIos,
+      );
+    });
+
+    test('release builds use the live Android unit', () {
+      final unit = AdIds.bannerFor(TargetPlatform.android, releaseMode: true);
+      expect(unit, isNotNull);
+      expect(unit, isNot(sampleAndroid));
+      expect(unit, startsWith('ca-app-pub-4301255126698093/'));
+    });
+
+    test('a release build never ships a sample unit', () {
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        final unit = AdIds.bannerFor(platform, releaseMode: true);
+        expect(unit, isNot(anyOf(sampleAndroid, sampleIos)));
+      }
+    });
+
+    test('other platforms get no ads', () {
+      for (final platform in [
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+        TargetPlatform.fuchsia,
+      ]) {
+        expect(AdIds.bannerFor(platform, releaseMode: false), isNull);
+        expect(AdIds.bannerFor(platform, releaseMode: true), isNull);
+      }
     });
   });
 }

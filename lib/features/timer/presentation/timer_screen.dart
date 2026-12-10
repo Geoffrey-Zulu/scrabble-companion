@@ -277,6 +277,8 @@ class _DurationWheelState extends State<_DurationWheel> {
             primaryColor: colors.accent,
             textTheme: CupertinoTextThemeData(
               pickerTextStyle: TextStyle(
+                // The app's font, not the platform default the picker uses.
+                fontFamily: Theme.of(context).textTheme.titleLarge?.fontFamily,
                 color: colors.ink,
                 fontSize: 22,
                 fontWeight: FontWeight.w500,

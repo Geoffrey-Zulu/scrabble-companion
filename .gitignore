@@ -67,6 +67,12 @@ lib/generated/
 credentials.json
 google-services.json
 GoogleService-Info.plist
+# Apple signing and App Store Connect API keys: share privately, never commit.
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
 
 # Research / scratch (not part of the product)
 .tmp-research/

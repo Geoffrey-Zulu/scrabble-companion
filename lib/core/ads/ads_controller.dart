@@ -53,6 +53,38 @@ RequestConfiguration adRequestConfiguration({List<String>? testDeviceIds}) {
   );
 }
 
+/// Consent request settings.
+///
+/// For testing only, debug and profile builds can pretend to be somewhere
+/// else so the consent form (and on iPhone the tracking explainer) can be
+/// checked from anywhere:
+/// `flutter run --dart-define=ADMOB_DEBUG_GEOGRAPHY=eea` (or `us-state`,
+/// `other`). The device must also be listed in `ADMOB_TEST_DEVICE_IDS`; the
+/// consent SDK logs the ID to use. Release builds ignore this.
+ConsentRequestParameters consentRequestParameters({
+  String? geography,
+  bool releaseMode = kReleaseMode,
+  List<String>? testDeviceIds,
+}) {
+  final raw =
+      geography ?? const String.fromEnvironment('ADMOB_DEBUG_GEOGRAPHY');
+  final debugGeography = switch (raw.trim().toLowerCase()) {
+    'eea' => DebugGeography.debugGeographyEea,
+    'us-state' => DebugGeography.debugGeographyRegulatedUsState,
+    'other' => DebugGeography.debugGeographyOther,
+    _ => null,
+  };
+  if (releaseMode || debugGeography == null) {
+    return ConsentRequestParameters();
+  }
+  return ConsentRequestParameters(
+    consentDebugSettings: ConsentDebugSettings(
+      debugGeography: debugGeography,
+      testIdentifiers: testDeviceIds ?? AdIds.testDeviceIds,
+    ),
+  );
+}
+
 class GoogleAdsGateway implements AdsGateway {
   /// [mobileAds] is for tests; the app uses [MobileAds.instance].
   GoogleAdsGateway({this._mobileAds});
@@ -71,7 +103,7 @@ class GoogleAdsGateway implements AdsGateway {
     }
 
     ConsentInformation.instance.requestConsentInfoUpdate(
-      ConsentRequestParameters(),
+      consentRequestParameters(),
       () {
         unawaited(
           ConsentForm.loadAndShowConsentFormIfRequired((error) {
@@ -124,10 +156,10 @@ class GoogleAdsGateway implements AdsGateway {
   }
 }
 
-/// Ads run on Android only for now; iOS has no AdMob app registered yet.
+/// Ads run on Android and iOS. [AdIds.banner] is null elsewhere, and in an
+/// iOS release build until its live banner unit is set.
 final adsGatewayProvider = Provider<AdsGateway>((ref) {
-  final supported = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  if (!supported || AdIds.banner == null) {
+  if (kIsWeb || AdIds.banner == null) {
     return const NoAdsGateway();
   }
   return GoogleAdsGateway();
